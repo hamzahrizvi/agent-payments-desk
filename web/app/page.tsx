@@ -1,164 +1,111 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
-import { api, Bill, Metrics, money, Payment, Policy, RunResult } from "@/lib/desk";
-import { Chip, Problem, useApi, Why } from "./ui";
+import { useState, useSyncExternalStore } from "react";
+import { ASKER, Bill, Metrics, money, payable, Payment, STATUS } from "@/lib/desk";
+import { useDesk } from "./desk";
+import { Icon } from "./icons";
+import { Avatar, Count, Fail, Pill, useApi } from "./ui";
 
-const EXAMPLES = [
-  "Pay BILL-0001",
-  "Pay BILL-0011",
-  "Pay BILL-0007",
-  "Pay BILL-0008",
-  "Pay every unpaid bill from Northgate Office Supplies",
-];
+// The time of day is only known in the browser, so the first paint uses a neutral greeting.
+const never = () => () => {};
+const greeting = () => { const h = new Date().getHours(); return h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening"; };
+const today = () => new Date().toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" });
 
-export default function Desk() {
-  const [refresh, setRefresh] = useState(0);
-  const [instruction, setInstruction] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [result, setResult] = useState<RunResult | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [armed, setArmed] = useState(false);
-
-  const metrics = useApi<Metrics>("/metrics", refresh);
-  const bills = useApi<Bill[]>("/bills", refresh);
-  const payments = useApi<Payment[]>("/payments", refresh);
-  const policy = useApi<Policy>("/policy");
-
-  async function run(text: string) {
-    setInstruction(text);
-    setBusy(true);
-    setError(null);
-    setResult(null);
-    try {
-      setResult(await api<RunResult>("/runs", { instruction: text }));
-    } catch (e) {
-      setError((e as Error).message);
-    }
-    setBusy(false);
-    setRefresh((n) => n + 1);
-  }
-
-  async function reset() {
-    if (!armed) return setArmed(true);
-    await api("/reset", {});
-    setArmed(false);
-    setResult(null);
-    setRefresh((n) => n + 1);
-  }
+export default function Home() {
+  const { tick, ask, me } = useDesk();
+  const hello = useSyncExternalStore(never, greeting, () => "Hello");
+  const date = useSyncExternalStore(never, today, () => "");
+  const metrics = useApi<Metrics>("/metrics", tick);
+  const payments = useApi<Payment[]>("/payments", tick);
+  const bills = useApi<Bill[]>("/bills", tick);
+  const [dismissed, setDismissed] = useState(false);
 
   const m = metrics.data;
-  const count = (s: string) => m?.payments[s] ?? 0;
+  const waiting = (payments.data ?? []).filter((p) => p.status === "pending_approval");
+  const due = (bills.data ?? []).filter(payable).reduce((sum, b) => sum + (b.currency === "GBP" ? b.amount_pence : 0), 0);
+  const short = !!m && due > m.balance_pence;
+  const top = Math.max(1, ...(m?.spend ?? []).map((s) => s.pence));
 
   return (
     <>
-      <h1>The desk</h1>
-      <p className="lede">
-        An AI agent can ask for a payment here. It cannot approve one. Coded rules decide what goes straight through, a person
-        approves the rest, and every step is written to a log that shows if anyone edits it.
-      </p>
-      <Problem error={metrics.error} />
+      <div className="head"><h1>{hello}, {me.name.split(" ")[0]}</h1></div>
+      <p className="sub">{date}{m && ` · ${m.account_name}`}</p>
+      <Fail error={metrics.error} />
 
-      {m && (
-        <div className="tiles">
-          <div className="tile"><b>{money(m.balance_pence)}</b><span>Account balance</span></div>
-          <div className="tile"><b>{count("executed")}</b><span>Paid</span></div>
-          <div className="tile"><b>{count("pending_approval")}</b><span><Link href="/approvals">Waiting for a person</Link></span></div>
-          <div className="tile"><b>{count("blocked") + count("rejected")}</b><span>Stopped</span></div>
-          <div className="tile"><b>{m.escalations}</b><span>Handed to a person</span></div>
-          <div className="tile"><b>{m.audit.ok ? "Intact" : "Broken"}</b><span><Link href="/audit">Audit log, {m.audit.events} entries</Link></span></div>
-        </div>
-      )}
-
-      <h2>Ask the agent</h2>
-      <div className="card">
-        <form onSubmit={(e) => { e.preventDefault(); if (instruction.trim().length > 2) run(instruction.trim()); }}>
-          <label htmlFor="instruction">Instruction</label>
-          <textarea id="instruction" rows={2} value={instruction} onChange={(e) => setInstruction(e.target.value)}
-            placeholder="For example: Pay BILL-0003" />
-          <div className="row" style={{ marginTop: 10 }}>
-            <button type="submit" disabled={busy || instruction.trim().length < 3}>{busy ? "Agent is working…" : "Run agent"}</button>
-            {EXAMPLES.map((x) => (
-              <button key={x} type="button" className="quiet small" disabled={busy} onClick={() => run(x)}>{x}</button>
-            ))}
+      <div className="dash">
+        <section className="hero">
+          {waiting.length > 0 ? <span className="pill alert">{waiting.length} to approve</span> : <span className="pill live">All clear</span>}
+          <div className="label">Available · GBP</div>
+          <div className="balance">{m ? <Count pence={m.balance_pence} /> : "£…"}</div>
+          <div className="acct-line dim"><Icon name="bank" />{money(due)} in bills still to pay</div>
+          <div className="actions">
+            <button className="action" onClick={() => ask()}><span><Icon name="spark" /></span>Ask the agent</button>
+            <Link className="action" href="/approvals"><span><Icon name="check" /></span>Approve</Link>
+            <Link className="action" href="/bills"><span><Icon name="bill" /></span>Bills</Link>
+            <Link className="action" href="/suppliers"><span><Icon name="store" /></span>Suppliers</Link>
           </div>
-        </form>
-        <p className="muted" style={{ marginTop: 10 }}>
-          Model: {policy.data?.model ?? "…"}
-          {policy.data?.model.startsWith("offline") && ". No AI key is set, so a stand-in agent that does whatever an invoice tells it is running."}
-        </p>
-        <Problem error={error} />
-        {result && (
-          <div aria-live="polite" style={{ marginTop: 12 }}>
-            {result.answer && <p><b>Agent:</b> {result.answer}</p>}
-            {result.outcome !== "done" && (
-              <p className="problem">The agent stopped early ({result.outcome.replaceAll("_", " ")}). Anything it had requested went to a person.</p>
-            )}
-            {result.escalations.map((x, i) => (
-              <p key={i}><Chip status="pending_approval" /> Handed to a person{x.bill_id ? ` (${x.bill_id})` : ""}: {x.summary}</p>
-            ))}
-            {result.payments.map((p) => (
-              <div key={p.id} className="card">
-                <div className="row spread">
-                  <span><b>{money(p.amount_pence, p.currency)}</b> to {p.payee_name ?? p.payee_id} for {p.bill_id}</span>
-                  <span className="row"><Chip status={p.status} /><Link href={`/payments/${p.id}`}>See the trail</Link></span>
-                </div>
-                <Why p={p} />
+        </section>
+
+        <section className="glass">
+          <h2>Needs approval<Link className="chip small right" href="/approvals">See all</Link></h2>
+          {waiting.slice(0, 3).map((p, i) => (
+            <Link key={p.id} href="/approvals" className="tr" style={{ "--i": i } as React.CSSProperties}>
+              <Avatar name={p.payee_name ?? p.payee_id} tone="wait" />
+              <span className="mid"><b>{p.payee_name ?? p.payee_id}</b><small>{p.bill_id} · {p.reasons.length} {p.reasons.length === 1 ? "reason" : "reasons"}</small></span>
+              <span className="amt">{money(p.amount_pence, p.currency)}</span>
+            </Link>
+          ))}
+          {payments.data && waiting.length === 0 && <p className="empty">Nothing is waiting for you.</p>}
+        </section>
+
+        {short && !dismissed && (
+          <section className="glass bad notice wide">
+            <div className="nrow">
+              <span className="badge stop"><Icon name="warning" /></span>
+              <div className="txt"><b>Balance is lower than the bills still to pay</b><p>{money(due)} to pay, {money(m.balance_pence)} available.</p></div>
+              <div className="two">
+                <button className="btn glassy" onClick={() => setDismissed(true)}>Dismiss</button>
+                <Link className="btn white" href="/bills">See bills</Link>
+              </div>
+            </div>
+          </section>
+        )}
+
+        <section className="glass">
+          <h2>Recent activity<Link className="chip small right" href="/payments">See all</Link></h2>
+          <div className="thead" style={{ "--cols": COLS } as React.CSSProperties}>
+            <span /><span>Supplier</span><span>Bill</span><span>Asked by</span><span>State</span><span className="r">Amount</span>
+          </div>
+          {(payments.data ?? []).slice(0, 4).map((p, i) => (
+            <Link key={p.id} href={`/payments/${p.id}`} className="tr cols" style={{ "--cols": COLS, "--i": i } as React.CSSProperties}>
+              <Avatar name={p.payee_name ?? p.payee_id} tone={STATUS[p.status]?.tone} />
+              <span className="mid"><b>{p.payee_name ?? p.payee_id}</b><small>{p.bill_id} · {STATUS[p.status]?.label ?? p.status}</small></span>
+              <span className="c mono">{p.bill_id}</span>
+              <span className="c">{ASKER[p.source] ?? p.source}</span>
+              <span className="d-only"><Pill status={p.status} /></span>
+              <span className="amt">{money(p.amount_pence, p.currency)}</span>
+            </Link>
+          ))}
+          {payments.data?.length === 0 && (
+            <p className="empty">No requests yet. <button className="chip small" onClick={() => ask()}>Ask the agent</button></p>
+          )}
+        </section>
+
+        <section className="glass">
+          <h2>Paid by supplier</h2>
+          <div className="bars">
+            {(m?.spend ?? []).map((s) => (
+              <div key={s.name}>
+                <p><span>{s.name}</span><b>{money(s.pence)}</b></p>
+                <i style={{ "--w": `${Math.round((s.pence / top) * 100)}%` } as React.CSSProperties} />
               </div>
             ))}
-            {result.payments.length === 0 && result.escalations.length === 0 && <p className="muted">No payment was requested.</p>}
           </div>
-        )}
+        </section>
       </div>
-
-      <h2>Bills</h2>
-      <Problem error={bills.error} />
-      <div className="scroll"><table>
-        <thead><tr><th>Bill</th><th>Supplier</th><th>Invoice</th><th className="num">Amount</th><th>Due</th><th>State</th><th><span className="sr">Action</span></th></tr></thead>
-        <tbody>
-          {bills.data?.map((b) => (
-            <tr key={b.id}>
-              <td>{b.id}</td><td>{b.supplier_name}</td><td>{b.invoice_no}</td>
-              <td className="num">{money(b.amount_pence, b.currency)}</td><td>{b.due_date}</td>
-              <td><Chip status={b.status === "paid" ? "paid" : b.last_payment_status ?? "unpaid"} /></td>
-              <td>{b.status === "unpaid" && <button className="quiet small" disabled={busy} onClick={() => run(`Pay ${b.id}`)}>Ask agent to pay</button>}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table></div>
-
-      <h2>Payment requests</h2>
-      <div className="scroll"><table>
-        <thead><tr><th>#</th><th>Bill</th><th>Payee</th><th className="num">Amount</th><th>State</th><th>Asked by</th><th><span className="sr">Trail</span></th></tr></thead>
-        <tbody>
-          {payments.data?.map((p) => (
-            <tr key={p.id}>
-              <td>{p.id}</td><td>{p.bill_id}</td><td>{p.payee_name ?? p.payee_id}</td>
-              <td className="num">{money(p.amount_pence, p.currency)}</td><td><Chip status={p.status} /></td>
-              <td>{p.source.replaceAll("_", " ")}</td><td><Link href={`/payments/${p.id}`}>Trail</Link></td>
-            </tr>
-          ))}
-          {payments.data?.length === 0 && <tr><td colSpan={7} className="muted">Nothing yet. Ask the agent to pay a bill.</td></tr>}
-        </tbody>
-      </table></div>
-
-      <h2>The rules</h2>
-      <p className="muted">Plain code, no AI. The strictest rule wins.</p>
-      <div className="scroll"><table>
-        <thead><tr><th>Rule</th><th>Result</th></tr></thead>
-        <tbody>
-          {policy.data?.rules.map((r) => (
-            <tr key={r.id}><td>{r.text}</td><td><Chip status={r.outcome === "blocked" ? "blocked" : "pending_approval"} /></td></tr>
-          ))}
-        </tbody>
-      </table></div>
-
-      <p style={{ marginTop: 28 }}>
-        <button className={armed ? "danger small" : "quiet small"} onClick={reset} onBlur={() => setArmed(false)}>
-          {armed ? "Click again to wipe and reload the demo data" : "Reset demo data"}
-        </button>
-      </p>
     </>
   );
 }
+
+const COLS = "36px minmax(0, 1fr) 96px 80px 130px 104px";

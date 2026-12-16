@@ -2,92 +2,89 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { api, DeskEvent, money, Payment, when } from "@/lib/desk";
-import { Chip, Problem, useApi, Why } from "../ui";
+import { api, ASKER, clock, day, DeskEvent, money, Payment, words } from "@/lib/desk";
+import { useDesk } from "../desk";
+import { Icon } from "../icons";
+import { Avatar, Fail, Pill, useApi, Why } from "../ui";
 
 export default function Approvals() {
-  const [refresh, setRefresh] = useState(0);
-  const [name, setName] = useState("");
+  const { tick, bump, me, editMe } = useDesk();
+  const pending = useApi<Payment[]>("/payments?status=pending_approval", tick);
+  const handed = useApi<DeskEvent[]>("/escalations", tick);
   const [notes, setNotes] = useState<Record<number, string>>({});
   const [busy, setBusy] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<Payment[]>([]);
 
-  const pending = useApi<Payment[]>("/payments?status=pending_approval", refresh);
-  const handed = useApi<DeskEvent[]>("/escalations", refresh);
-
   async function decide(p: Payment, action: "approve" | "reject") {
     setBusy(p.id);
     setError(null);
     try {
-      const out = await api<Payment>(`/payments/${p.id}/${action}`, { by: name.trim(), note: notes[p.id] ?? "" });
-      setDone((d) => [out, ...d]);
+      const out = await api<Payment>(`/payments/${p.id}/${action}`, { by: me.name, note: notes[p.id] ?? "" });
+      setDone((d) => [out, ...d].slice(0, 3));
     } catch (e) {
       setError((e as Error).message);
     }
     setBusy(null);
-    setRefresh((n) => n + 1);
+    bump();
   }
-
-  const ready = name.trim().length >= 2;
 
   return (
     <>
-      <h1>Approvals</h1>
-      <p className="lede">
-        Payments the rules would not let through on their own. Only a person can release them, and the desk records who did.
-        The rules run again at the moment you approve, in case something changed while the payment waited.
-      </p>
-
-      <div className="card" style={{ maxWidth: 420 }}>
-        <label htmlFor="approver">Your name</label>
-        <input id="approver" type="text" value={name} onChange={(e) => setName(e.target.value)} placeholder="Recorded with every decision" />
+      <div className="head">
+        <h1>Approvals</h1>
+        <button className="chip tip-l tip-b" onClick={editMe} data-tip="Your name goes on every decision"><Icon name="person" />{me.name}</button>
       </div>
-      <Problem error={pending.error ?? error} />
+      <Fail error={pending.error ?? error} />
 
       {done.map((p) => (
-        <p key={p.id} className="card" aria-live="polite">
-          <Chip status={p.status} /> {money(p.amount_pence, p.currency)} to {p.payee_name} for {p.bill_id}.{" "}
-          <Link href={`/payments/${p.id}`}>See the trail</Link>
-        </p>
+        <Link key={p.id} href={`/payments/${p.id}`} className="glass tr" aria-live="polite">
+          <span className={`badge ${p.status === "executed" ? "ok" : "stop"}`}><Icon name={p.status === "executed" ? "tick" : "close"} /></span>
+          <span className="mid"><b>{p.payee_name}</b><small>{p.bill_id} · decided by {p.decided_by ?? me.name}</small></span>
+          <Pill status={p.status} />
+          <span className="amt">{money(p.amount_pence, p.currency)}</span>
+        </Link>
       ))}
 
-      <h2>Waiting for you</h2>
-      {pending.data?.length === 0 && <p className="muted">Nothing is waiting.</p>}
-      {pending.data?.map((p) => (
-        <div key={p.id} className="card">
-          <div className="row spread">
-            <span><b>{money(p.amount_pence, p.currency)}</b> to {p.payee_name ?? p.payee_id} for {p.bill_id}</span>
-            <Link href={`/payments/${p.id}`}>See the trail</Link>
-          </div>
-          <p className="muted">The agent’s reason: “{p.reason}”</p>
-          <Why p={p} />
-          <label htmlFor={`note-${p.id}`} style={{ marginTop: 10 }}>Note (optional)</label>
-          <input id={`note-${p.id}`} type="text" value={notes[p.id] ?? ""} maxLength={300}
-            onChange={(e) => setNotes({ ...notes, [p.id]: e.target.value })} placeholder="What you checked" />
-          <div className="row" style={{ marginTop: 10 }}>
-            <button disabled={!ready || busy === p.id} onClick={() => decide(p, "approve")}>Approve and pay</button>
-            <button className="quiet" disabled={!ready || busy === p.id} onClick={() => decide(p, "reject")}>Reject</button>
-            {!ready && <span className="muted">Enter your name first.</span>}
-          </div>
-        </div>
-      ))}
-
-      <h2>Handed over by the agent</h2>
-      <p className="muted">Requests the agent would not turn into a payment. Nothing here moves money.</p>
-      {handed.data?.length === 0 && <p className="muted">Nothing has been handed over.</p>}
-      {handed.data?.map((e) => {
-        const args = (e.payload.args ?? {}) as { reason?: string; summary?: string; bill_id?: string };
-        return (
-          <div key={e.id} className="card">
-            <div className="row spread">
-              <b>{args.bill_id ?? "No bill"}: {(args.reason ?? "other").replaceAll("_", " ")}</b>
-              <span className="muted">{when(e.ts)}</span>
+      {pending.data?.length === 0 && done.length === 0 && (
+        <section className="glass"><p className="empty">Nothing is waiting for you.</p></section>
+      )}
+      <div className="grid2 stack">
+        {pending.data?.map((p) => (
+          <section key={p.id} className="glass">
+            <div className="tr" style={{ padding: 0 }}>
+              <Avatar name={p.payee_name ?? p.payee_id} tone="wait" />
+              <span className="mid"><b>{p.payee_name ?? p.payee_id}</b><small>{p.bill_id} · {ASKER[p.source] ?? p.source} · {day(p.created_at)}, {clock(p.created_at)}</small></span>
+              <span className="amt" style={{ fontSize: 22 }}>{money(p.amount_pence, p.currency)}</span>
             </div>
-            <p>{args.summary}</p>
-          </div>
-        );
-      })}
+            <Why p={p} />
+            <label className="sr" htmlFor={`note-${p.id}`}>Note for {p.bill_id}</label>
+            <input id={`note-${p.id}`} className="field" style={{ marginTop: 12 }} maxLength={300} placeholder="What you checked (optional)"
+              value={notes[p.id] ?? ""} onChange={(e) => setNotes({ ...notes, [p.id]: e.target.value })} />
+            <div style={{ display: "flex", gap: 10, marginTop: 12, flexWrap: "wrap" }}>
+              <button className="btn white" disabled={busy === p.id} onClick={() => decide(p, "approve")}>Approve and pay</button>
+              <button className="btn glassy" disabled={busy === p.id} onClick={() => decide(p, "reject")}>Reject</button>
+              <Link className="round small tip-l" style={{ marginLeft: "auto", alignSelf: "center" }} href={`/payments/${p.id}`} aria-label="Every step" data-tip="Every step"><Icon name="chevron" /></Link>
+            </div>
+          </section>
+        ))}
+      </div>
+
+      {(handed.data?.length ?? 0) > 0 && (
+        <section className="glass">
+          <h2 data-tip="Requests the agent would not turn into a payment" tabIndex={0} style={{ width: "max-content" }} className="tip-r">Handed over by the agent</h2>
+          {handed.data?.map((e) => {
+            const a = (e.payload.args ?? {}) as { reason?: string; summary?: string; bill_id?: string };
+            return (
+              <div key={e.id} className="tr">
+                <span className="badge wait"><Icon name="person" /></span>
+                <span className="mid"><b>{words(a.reason ?? "other")}{a.bill_id ? ` · ${a.bill_id}` : ""}</b><small style={{ whiteSpace: "normal" }}>{a.summary}</small></span>
+                <span className="c">{day(e.ts)}, {clock(e.ts)}</span>
+              </div>
+            );
+          })}
+        </section>
+      )}
     </>
   );
 }

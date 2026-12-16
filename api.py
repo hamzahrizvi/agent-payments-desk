@@ -3,11 +3,14 @@
 Agents come in through POST /runs (an instruction) or POST /payments (a direct request, used by the MCP server).
 Approve and reject exist only here, for a person. No agent tool reaches them.
 """
+import functools
+import io
 import json
 import os
 import threading
+import zipfile
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Response
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
@@ -25,9 +28,19 @@ con = connect(os.environ.get("DESK_DB"))   # DESK_DB lets tests use a throwaway 
 seed(con)
 tb = Toolbox(con)
 model = from_env()
-# ponytail: one global lock around every write, so the audit chain can never fork. A run holds it while the
+# ponytail: one global lock around every read and write, so the audit chain can never fork. A run holds it while the
 # model thinks. Move to per-run queueing if more than one person uses the desk at once.
-lock = threading.Lock()
+lock = threading.RLock()
+
+
+def locked(fn):
+    """Run a route under the desk lock. The screens load several endpoints at once and they all share one
+    SQLite connection, which hands back empty rows when two threads read through it together."""
+    @functools.wraps(fn)
+    def inner(*args, **kwargs):
+        with lock:
+            return fn(*args, **kwargs)
+    return inner
 
 
 class RunIn(BaseModel):
@@ -49,16 +62,19 @@ def _events(where: str, args: tuple, limit: int = 500) -> list[dict]:
 
 
 @app.get("/health")
+@locked
 def health():
     return {"ok": True, "model": model.name}
 
 
 @app.get("/policy")
+@locked
 def get_policy():
     return {**policy.describe(tb.limits), "model": model.name}
 
 
 @app.get("/bills")
+@locked
 def bills():
     rows = con.execute(
         "SELECT b.id, b.supplier_name, b.invoice_no, b.amount_pence, b.currency, b.due_date, b.status,"
@@ -67,11 +83,41 @@ def bills():
     return [dict(r) for r in rows]
 
 
+@app.get("/bills/{bill_id}")
+@locked
+def bill(bill_id: str):
+    """One bill with the supplier record beside it, so a person can compare the bank details by eye."""
+    b = con.execute(
+        "SELECT b.*, y.name AS payee_name, y.sort_code AS payee_sort_code, y.account_number AS payee_account_number, y.active AS payee_active"
+        " FROM bills b LEFT JOIN payees y ON y.id = b.payee_id WHERE b.id = ?", (bill_id,)).fetchone()
+    if not b:
+        raise HTTPException(404, "bill not found")
+    ids = con.execute("SELECT id FROM payments WHERE bill_id = ? ORDER BY id DESC", (bill_id,)).fetchall()
+    return {**dict(b), "payments": [tb.payment(r["id"]) for r in ids]}
+
+
+@app.get("/payees")
+@locked
+def payees():
+    rows = con.execute(
+        "SELECT y.id, y.name, y.sort_code, y.account_number, y.active, COUNT(p.id) AS paid_count,"
+        " COALESCE(SUM(p.amount_pence), 0) AS paid_pence, MAX(p.executed_at) AS last_paid,"
+        " (SELECT COUNT(*) FROM bills b WHERE b.payee_id = y.id AND b.status = 'unpaid') AS open_bills"
+        " FROM payees y LEFT JOIN payments p ON p.payee_id = y.id AND p.status = 'executed' GROUP BY y.id ORDER BY y.name").fetchall()
+    return [dict(r) for r in rows]
+
+
 @app.get("/metrics")
+@locked
 def metrics():
     counts = {r["status"]: r["n"] for r in con.execute("SELECT status, COUNT(*) AS n FROM payments WHERE source != 'seed' GROUP BY status")}
     return {
         "balance_pence": con.execute("SELECT balance_pence FROM account").fetchone()[0],
+        "account_name": con.execute("SELECT name FROM account").fetchone()[0],
+        "waiting_pence": con.execute("SELECT COALESCE(SUM(amount_pence), 0) FROM payments WHERE status = 'pending_approval'").fetchone()[0],
+        "spend": [dict(r) for r in con.execute(
+            "SELECT y.name, SUM(p.amount_pence) AS pence FROM payments p JOIN payees y ON y.id = p.payee_id"
+            " WHERE p.status = 'executed' GROUP BY y.id ORDER BY pence DESC LIMIT 5")],
         "payments": counts,
         "escalations": con.execute("SELECT COUNT(*) FROM events WHERE type = 'escalated'").fetchone()[0],
         "audit": audit.verify(con),
@@ -79,12 +125,14 @@ def metrics():
 
 
 @app.get("/payments")
+@locked
 def payments(status: str | None = None):
     ids = con.execute("SELECT id FROM payments WHERE source != 'seed' AND (? IS NULL OR status = ?) ORDER BY id DESC", (status, status)).fetchall()
     return [tb.payment(r["id"]) for r in ids]
 
 
 @app.get("/payments/{payment_id}")
+@locked
 def payment(payment_id: int):
     p = tb.payment(payment_id)
     if not p:
@@ -94,16 +142,19 @@ def payment(payment_id: int):
 
 
 @app.get("/escalations")
+@locked
 def escalations():
     return _events("WHERE type = 'escalated'", ())
 
 
 @app.get("/audit")
+@locked
 def audit_log(limit: int = 200):
     return {"verify": audit.verify(con), "events": _events("", (), min(limit, 1000))}
 
 
 @app.get("/audit/verify")
+@locked
 def audit_verify():
     return audit.verify(con)
 
@@ -111,7 +162,8 @@ def audit_verify():
 @app.post("/runs")
 def run(body: RunIn):
     with lock:
-        return run_desk(body.instruction, model, tb)
+        out = run_desk(body.instruction, model, tb)
+    return {**out, "trail": _events("WHERE run_id = ?", (out["run_id"],))[::-1]}   # the steps, for the screen to replay
 
 
 @app.post("/payments")
@@ -136,6 +188,19 @@ def reject(payment_id: int, body: DecisionIn):
     if out.get("error"):
         raise HTTPException(404, out["error"])
     return out
+
+
+@app.get("/export")
+@locked
+def export():
+    """Everything a reviewer would ask for, in one zip: the full log, its integrity check, the payments and the rules."""
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+        z.writestr("audit_log.jsonl", "\n".join(json.dumps(e, ensure_ascii=False) for e in _events("", (), 1_000_000)[::-1]))
+        z.writestr("audit_check.json", json.dumps(audit.verify(con), indent=1))
+        z.writestr("payments.json", json.dumps(payments(), indent=1, ensure_ascii=False))
+        z.writestr("rules.json", json.dumps(get_policy(), indent=1, ensure_ascii=False))
+    return Response(buf.getvalue(), media_type="application/zip", headers={"content-disposition": 'attachment; filename="payments-desk-logs.zip"'})
 
 
 @app.post("/reset")

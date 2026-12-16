@@ -1,0 +1,99 @@
+"use client";
+
+import Link from "next/link";
+import { useState } from "react";
+import { API, api, Metrics, money, Policy, RULES } from "@/lib/desk";
+import { useDesk } from "../desk";
+import { Icon } from "../icons";
+import { Fail, useApi } from "../ui";
+
+export default function Advanced() {
+  const { tick, bump } = useDesk();
+  const policy = useApi<Policy>("/policy", tick);
+  const metrics = useApi<Metrics>("/metrics", tick);
+  const [armed, setArmed] = useState(false);
+  const audit = metrics.data?.audit;
+  const model = policy.data?.model ?? "";
+  const offline = model.startsWith("offline");
+  const limit = (k: string) => money(Number(policy.data?.limits[k] ?? 0));
+
+  async function reset() {
+    if (!armed) return setArmed(true);
+    await api("/reset", {});
+    setArmed(false);
+    bump();
+  }
+
+  return (
+    <>
+      <div className="head"><h1>Advanced</h1></div>
+      <Fail error={policy.error} />
+
+      <div className="grid2 stack">
+        <section className="glass">
+          <h2>Rules<span className="right dim d-only" style={{ fontSize: 13, fontWeight: 400 }}>Plain code. Hover for the detail.</span></h2>
+          <div className="rules">
+            {policy.data?.rules.map((r) => (
+              <div key={r.id} className="tile-btn" tabIndex={0} data-tip={r.text}>
+                <span className={`badge ${r.outcome === "blocked" ? "stop" : "wait"}`}><Icon name={RULES[r.id]?.icon ?? "tune"} /></span>
+                {RULES[r.id]?.name ?? r.id}
+              </div>
+            ))}
+          </div>
+          <p className="dim" style={{ margin: "12px 0 0", fontSize: 13 }}>
+            <span className="pill stop">Red</span> stops a payment. <span className="pill wait">Amber</span> sends it to a person.
+          </p>
+        </section>
+
+        <div className="col">
+          <section className="glass">
+            <h2>Connections</h2>
+            <div className="tr">
+              <span className="badge"><Icon name="spark" /></span>
+              <span className="mid"><b>Agent model</b><small>{offline ? "Built-in test agent" : model}</small></span>
+              <span className={`pill tip-l ${offline ? "wait" : "live"}`} tabIndex={0}
+                data-tip={offline ? "No model key is set. The built-in agent does whatever an invoice tells it, to test the rules." : "Requests and second reviews run on this model."}>
+                {offline ? "Offline" : "Active"}
+              </span>
+            </div>
+            <div className="tr">
+              <span className="badge"><Icon name="bank" /></span>
+              <span className="mid"><b>Bank</b><small>Built-in ledger</small></span>
+              <span className="pill live tip-l" tabIndex={0} data-tip="Payments move between accounts inside this desk only.">Active</span>
+            </div>
+            <div className="tr">
+              <span className="badge"><Icon name="link" /></span>
+              <span className="mid"><b>MCP server</b><small>3 tools, none approves</small></span>
+              <span className="pill tip-l" tabIndex={0} data-tip="Lets another agent, such as Claude Desktop, ask this desk for a payment.">Ready</span>
+            </div>
+          </section>
+          <section className="glass">
+            <h2>Limits</h2>
+            <div className="kv"><span>Approval limit</span><b>{limit("auto_limit_pence")}</b></div>
+            <div className="kv"><span>Hard ceiling</span><b>{limit("hard_ceiling_pence")}</b></div>
+            <div className="kv"><span>Daily cap, no person</span><b>{limit("daily_auto_cap_pence")}</b></div>
+          </section>
+        </div>
+      </div>
+
+      <div className="grid2 stack">
+        <section className="glass">
+          <h2>Audit log{audit && <span className={`pill right ${audit.ok ? "ok" : "stop"}`}>{audit.ok ? "Intact" : `Broken at ${audit.broken_at}`}</span>}</h2>
+          <p className="dim" style={{ margin: "0 0 14px" }}>{audit?.events ?? "…"} entries, each one chained to the last.</p>
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+            <Link className="btn white small" href="/audit">Open</Link>
+            <a className="btn glassy small" href={`${API}/export`} download><Icon name="export" />Export logs</a>
+          </div>
+        </section>
+
+        <section className="glass">
+          <h2>Data</h2>
+          <p className="dim" style={{ margin: "0 0 14px" }}>The company, suppliers and bills are invented. Payments never leave this desk.</p>
+          <button className={`btn small ${armed ? "danger" : "glassy"}`} onClick={reset} onBlur={() => setArmed(false)}>
+            {armed ? "Click again to wipe and reload" : "Reset the data"}
+          </button>
+        </section>
+      </div>
+    </>
+  );
+}

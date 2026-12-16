@@ -2,50 +2,54 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { DeskEvent, Verify, when } from "@/lib/desk";
-import { Problem, useApi } from "../ui";
+import { actorName, clock, day, describeEvent, DeskEvent, Verify } from "@/lib/desk";
+import { useDesk } from "../desk";
+import { Icon } from "../icons";
+import { Fail, RecordSheet, useApi, usePager } from "../ui";
+
+const COLS = "56px 150px minmax(0, 1fr) minmax(0, 1.2fr) 100px 130px";
 
 export default function Audit() {
-  const [refresh, setRefresh] = useState(0);
-  const { data, error } = useApi<{ verify: Verify; events: DeskEvent[] }>("/audit?limit=300", refresh);
+  const { tick, bump } = useDesk();
+  const { data, error } = useApi<{ verify: Verify; events: DeskEvent[] }>("/audit?limit=1000", tick);
+  const [open, setOpen] = useState<DeskEvent | null>(null);
+  const { rows, pager } = usePager(data?.events ?? [], 10);
+  const v = data?.verify;
 
   return (
     <>
-      <h1>Audit log</h1>
-      <p className="lede">
-        Every step by an agent, the rules, a person or the payment rail. Each entry stores a hash of the entry before it, so a
-        changed or deleted entry breaks the chain from that point on.
-      </p>
-      <Problem error={error} />
-      {data && (
-        <p className={data.verify.ok ? "verified" : "verified bad"} role="status">
-          {data.verify.ok
-            ? `Chain intact. All ${data.verify.events} entries check out.`
-            : `Chain broken at event ${data.verify.broken_at}. The ${data.verify.events} entries before it check out.`}
-        </p>
-      )}
-      <p><button className="quiet small" onClick={() => setRefresh((n) => n + 1)}>Check again</button></p>
-      <div className="scroll"><table>
-        <thead><tr><th>#</th><th>Time</th><th>Who</th><th>What</th><th>Payment</th><th>Record</th></tr></thead>
-        <tbody>
-          {data?.events.map((e) => (
-            <tr key={e.id}>
-              <td>{e.id}</td>
-              <td style={{ whiteSpace: "nowrap" }}>{when(e.ts)}</td>
-              <td>{e.actor.replace("human:", "person: ")}</td>
-              <td>{e.type.replaceAll("_", " ")}</td>
-              <td>{e.payment_id ? <Link href={`/payments/${e.payment_id}`}>#{e.payment_id}</Link> : ""}</td>
-              <td>
-                <details>
-                  <summary><code>{e.hash.slice(0, 12)}</code></summary>
-                  <pre>{JSON.stringify(e.payload, null, 1)}</pre>
-                </details>
-              </td>
-            </tr>
-          ))}
-          {data?.events.length === 0 && <tr><td colSpan={6} className="muted">No events yet.</td></tr>}
-        </tbody>
-      </table></div>
+      <div className="head">
+        <Link className="round small" href="/advanced" aria-label="Back to Advanced"><Icon name="back" /></Link>
+        <h1>Audit log</h1>
+        {v && (
+          <span className={`pill tip-l tip-b ${v.ok ? "ok" : "stop"}`} tabIndex={0}
+            data-tip="Each entry stores a hash of the one before it, so a changed or deleted entry breaks the chain from that point on.">
+            {v.ok ? `Chain intact · ${v.events} entries` : `Chain broken at entry ${v.broken_at}`}
+          </span>
+        )}
+        <button className="chip" onClick={bump}>Check again</button>
+      </div>
+      <Fail error={error} />
+
+      <section className="glass">
+        <div className="thead" style={{ "--cols": COLS } as React.CSSProperties}>
+          <span>#</span><span>Time</span><span>Who</span><span>What</span><span>Payment</span><span className="r">Record</span>
+        </div>
+        {rows.map((e, i) => (
+          <div key={e.id} className="tr cols" style={{ "--cols": COLS, "--i": i } as React.CSSProperties}>
+            <span className="c mono d-only">{e.id}</span>
+            <span className="c">{day(e.ts)}, {clock(e.ts)}</span>
+            <span className="mid"><b>{actorName(e.actor)}</b><small>{describeEvent(e).title} · {clock(e.ts)}</small></span>
+            <span className="c">{describeEvent(e).title}</span>
+            <span className="c">{e.payment_id && <Link href={`/payments/${e.payment_id}`} style={{ color: "var(--aqua)" }}>Payment {e.payment_id}</Link>}</span>
+            <button className="chip small" style={{ justifySelf: "end", font: "12px var(--mono)" }} onClick={() => setOpen(e)} aria-label={`Open record ${e.id}`}>{e.hash.slice(0, 10)}</button>
+          </div>
+        ))}
+        {data?.events.length === 0 && <p className="empty">No entries yet.</p>}
+        {pager}
+      </section>
+
+      {open && <RecordSheet e={open} onClose={() => setOpen(null)} />}
     </>
   );
 }

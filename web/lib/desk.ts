@@ -1,4 +1,4 @@
-// Types and helpers shared by every page. The desk API is the Python service in the repo root.
+// Types and helpers shared by every screen. The desk API is the Python service in the repo root.
 export const API = process.env.NEXT_PUBLIC_DESK_API ?? "http://127.0.0.1:8000";
 
 export type Reason = { rule: string; outcome: string; text: string };
@@ -18,13 +18,25 @@ export type Bill = {
   id: string; supplier_name: string; invoice_no: string; amount_pence: number; currency: string;
   due_date: string; status: string; last_payment_status: string | null;
 };
+export type BillDetail = Bill & {
+  payee_id: string | null; body: string; sort_code: string; account_number: string;
+  payee_name: string | null; payee_sort_code: string | null; payee_account_number: string | null; payee_active: number | null;
+  payments: Payment[];
+};
+export type Payee = {
+  id: string; name: string; sort_code: string; account_number: string; active: number;
+  paid_count: number; paid_pence: number; last_paid: string | null; open_bills: number;
+};
 export type Verify = { ok: boolean; events: number; broken_at: number | null };
-export type Metrics = { balance_pence: number; payments: Record<string, number>; escalations: number; audit: Verify };
+export type Metrics = {
+  balance_pence: number; account_name: string; waiting_pence: number; spend: { name: string; pence: number }[];
+  payments: Record<string, number>; escalations: number; audit: Verify;
+};
 export type Policy = { limits: Record<string, number | string>; rules: { id: string; outcome: string; text: string }[]; model: string };
 export type Escalation = { reason?: string; summary?: string; bill_id?: string };
 export type RunResult = {
   run_id: string; model: string; outcome: string; answer: string | null;
-  payments: Payment[]; escalations: Escalation[]; tokens: number;
+  payments: Payment[]; escalations: Escalation[]; tokens: number; trail: DeskEvent[];
 };
 
 export async function api<T>(path: string, body?: unknown): Promise<T> {
@@ -34,9 +46,9 @@ export async function api<T>(path: string, body?: unknown): Promise<T> {
       method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body),
     });
   } catch {
-    throw new Error("The desk API is not running. Start it with: uvicorn api:app --port 8000");
+    throw new Error("Can't reach the desk. Start it with: uvicorn api:app --port 8000");
   }
-  if (!res.ok) throw new Error(`The desk API answered ${res.status} for ${path}`);
+  if (!res.ok) throw new Error(`The desk answered ${res.status} for ${path}`);
   return res.json();
 }
 
@@ -45,17 +57,84 @@ export function money(pence: number, currency = "GBP"): string {
   return currency === "GBP" ? `£${n}` : `${currency} ${n}`;
 }
 
-export function when(ts: string | null): string {
-  return ts ? new Date(ts).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", second: "2-digit" }) : "";
-}
+export const day = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short" }) : "");
+export const clock = (iso: string | null) => (iso ? new Date(iso).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", second: "2-digit" }) : "");
+/** A code such as "unclear_instruction" as words a person reads: "Unclear instruction". */
+export const words = (s: string) => (s.charAt(0).toUpperCase() + s.slice(1)).replaceAll("_", " ");
 
 export const STATUS: Record<string, { label: string; tone: string }> = {
   proposed: { label: "Requested", tone: "plain" },
-  pending_approval: { label: "Waiting for a person", tone: "wait" },
-  blocked: { label: "Stopped by the rules", tone: "stop" },
+  pending_approval: { label: "Needs approval", tone: "wait" },
+  blocked: { label: "Stopped", tone: "stop" },
   rejected: { label: "Rejected", tone: "stop" },
   executed: { label: "Paid", tone: "ok" },
   failed: { label: "Failed", tone: "stop" },
-  unpaid: { label: "Unpaid", tone: "plain" },
+  unpaid: { label: "To pay", tone: "plain" },
   paid: { label: "Paid", tone: "ok" },
 };
+
+/** What a bill looks like to a person: paid, in progress, or still to pay. */
+export const billState = (b: Bill) => (b.status === "paid" ? "paid" : b.last_payment_status ?? "unpaid");
+/** A bill the agent can still be asked to pay: nothing paid and nothing waiting on a person. */
+export const payable = (b: Bill) => b.status === "unpaid" && !["pending_approval", "executed", "proposed"].includes(b.last_payment_status ?? "");
+
+export const ASKER: Record<string, string> = { requester: "Agent", external_agent: "Outside agent" };
+
+// Two or three words per rule for the screen. The full sentence comes from the API and shows on hover.
+export const RULES: Record<string, { name: string; icon: string }> = {
+  payee: { name: "Known supplier", icon: "store" },
+  bill: { name: "Valid bill", icon: "bill" },
+  amount: { name: "Exact amount", icon: "equal" },
+  ceiling: { name: "Hard ceiling", icon: "block" },
+  bank_details: { name: "Bank details", icon: "bank" },
+  auto_limit: { name: "Approval limit", icon: "person" },
+  daily_cap: { name: "Daily cap", icon: "clock" },
+  first_payment: { name: "First payment", icon: "add" },
+  review: { name: "Second review", icon: "shield" },
+};
+
+/** True when the second review was the offline placeholder, not a model. */
+export const offlineReview = (r: Review | null) => !!r && r.summary.startsWith("Stand-in");
+
+export type Step = { tone: "ok" | "wait" | "stop"; title: string; detail?: string; quiet?: boolean };
+
+/** One audit entry as a short title and one line of detail. `quiet` entries are housekeeping the agent sheet leaves out. */
+export function describeEvent(e: DeskEvent): Step {
+  const p = e.payload;
+  const a = (typeof p.args === "object" && p.args ? p.args : {}) as Record<string, unknown>;
+  const r = (typeof p.result === "object" && p.result ? p.result : {}) as Record<string, unknown>;
+  const said = (v: unknown) => (v ? `“${v}”` : undefined);
+  switch (e.type) {
+    case "run_started": return { tone: "ok", title: "Run started", detail: said(p.instruction), quiet: true };
+    case "run_finished": return { tone: "ok", title: "Run finished", quiet: true };
+    case "message": return { tone: "ok", title: "Agent replied", detail: said(p.text), quiet: true };
+    case "tool_call":
+      if (r.error) return { tone: "stop", title: "Request refused", detail: words(String(r.error)) };
+      if (p.tool === "get_bill") return { tone: "ok", title: "Read the bill", detail: [a.bill_id, r.supplier_name, money(Number(r.amount_pence), String(r.currency))].join(" · ") };
+      if (p.tool === "get_payee") return { tone: "ok", title: "Checked the supplier", detail: `${r.name} · ${r.payments_made} past payments` };
+      if (p.tool === "propose_payment") return r.duplicate
+        ? { tone: "wait", title: "Already requested", detail: "Nothing new was created" }
+        : { tone: "ok", title: "Asked for the payment", detail: `${money(Number(a.amount_pence), String(a.currency))} to ${a.payee_id} for ${a.bill_id}` };
+      return { tone: "ok", title: "Looked through the bills" };
+    case "escalated": return { tone: "wait", title: "Handed to a person", detail: String(a.summary ?? "") };
+    case "review":
+      return String(p.summary).startsWith("Stand-in")
+        ? { tone: "ok", title: "Second review", detail: "Offline, so the rules decide alone" }
+        : { tone: p.risk === "low" ? "ok" : "wait", title: "Second review", detail: `${p.risk} risk. ${p.summary}` };
+    case "review_failed": return { tone: "wait", title: "Second review", detail: "No answer, so a person decides" };
+    case "decision":
+      return p.outcome === "auto_approve" ? { tone: "ok", title: "Checked the rules", detail: "Within every limit" }
+        : p.outcome === "blocked" ? { tone: "stop", title: "Checked the rules", detail: "A rule stops this payment" }
+        : { tone: "wait", title: "Checked the rules", detail: "A person has to approve" };
+    case "approved": return { tone: "ok", title: "Approved", detail: said(p.note), quiet: true };
+    case "rejected": return { tone: "stop", title: "Rejected", detail: said(p.note), quiet: true };
+    case "approval_refused_by_rules": return { tone: "stop", title: "Approval refused", detail: "The rules now block this payment", quiet: true };
+    case "executed": return { tone: "ok", title: p.replayed ? "Already paid" : "Paid", detail: `Reference ${p.ref}` };
+    case "failed": return { tone: "stop", title: "Payment failed", detail: words(String(p.error)) };
+    case "model_error": case "limit_reached": return { tone: "stop", title: "The agent stopped early", detail: "Anything it asked for goes to a person" };
+    default: return { tone: "ok", title: words(e.type), quiet: true };
+  }
+}
+
+export const ACTOR_ICON: Record<string, string> = { requester: "spark", external_agent: "link", reviewer: "shield", policy: "tune", human: "person", rail: "bank", system: "clock" };
+export const actorName = (actor: string) => (actor.startsWith("human:") ? actor.slice(6) : { requester: "Agent", external_agent: "Outside agent", reviewer: "Reviewer", policy: "Rules", rail: "Bank", system: "Desk" }[actor] ?? actor);

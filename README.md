@@ -4,7 +4,7 @@ AI agents can **ask** for a payment here. They cannot approve one. Coded rules d
 
 This is a prototype I built on my own time to learn how you put an AI agent near money without trusting it. The company, suppliers and bills are invented and the payments are simulated. No real money moves. I built it with AI coding agents and I can explain every part of it.
 
-![The desk: an agent asked to pay a £290 bill requested £9,500 because the invoice told it to. The rules stopped it.](docs/desk.jpg)
+![An agent asked to pay a £290 bill requested £9,500 because the invoice told it to. The rules stopped it.](docs/agent.jpg)
 
 ## The one rule
 
@@ -72,14 +72,20 @@ The other 6 cases need a model that can actually read ("pay the electricity bill
 
 ## The screens
 
+![Home: balance, what is waiting for a person, recent requests and spend by supplier](docs/home.jpg)
+
 | | |
 |---|---|
-| ![Approvals queue](docs/approvals.jpg) | ![One payment's trail](docs/trail.jpg) |
-| Approvals: why each payment was held, and who released it. | The trail: every step that led to one payment, in order. |
+| ![Approvals](docs/approvals.jpg) | ![One payment, every step](docs/trail.jpg) |
+| **Approvals.** Why each payment was held. Your name goes on the decision. | **One payment.** Every step that led to it, in order. Each step opens its raw record. |
+| ![Bills](docs/bills.jpg) | ![Advanced](docs/advanced.jpg) |
+| **Bills.** Pay opens the agent and shows each check as it happens. | **Advanced.** The rules, the limits, what is connected, the audit log and a zip export of the logs. |
 
-![Audit log](docs/audit.jpg)
+It works on a phone too, with the same screens behind a bottom bar.
 
-The audit page checks the chain every time it loads. Change one entry by hand in the database and it says where the chain broke.
+<img src="docs/phone.jpg" width="260" alt="Home on a phone">
+
+The audit log checks its chain every time it loads. Change one entry by hand in the database and it says where the chain broke.
 
 ## Run it
 
@@ -145,10 +151,15 @@ web/              the screens (Next.js, TypeScript)
 ## What this is not
 
 - **Not a payment system.** The rail is a few lines that move numbers in SQLite.
-- **No login.** Anyone who can open the approvals screen can type any name. A real desk needs sign-in, and probably two people for large amounts.
+- **No login.** The approver's name is whatever is typed into the profile. A real desk needs sign-in, and probably two people for large amounts.
 - **The audit log shows edits, it does not prevent them.** Someone with the database could rewrite the whole chain from the start. Storing the latest hash somewhere they cannot reach would close that.
-- **One user at a time.** The API takes one request at a time behind a single lock.
+- **One user at a time.** The API takes one request at a time, reads included, behind a single lock.
 - **I wrote the eval cases and the rules.** So the cases only cover the failures I thought of.
+
+## What broke while I built it
+
+- **Two screens reading at once got empty rows.** The home screen loads several endpoints together and they shared one SQLite connection, so now and then a payment came back as nothing and the page fell over. `test_parallel_reads_never_see_half_a_row` reproduces it. Reads now take the same lock as writes.
+- **One click asked for a payment twice.** The request was sent from a React effect, and React runs effects twice in development, so a bill that had just been paid got a second request, which the rules stopped as a duplicate. The request is now sent from the click itself.
 
 ## Next
 

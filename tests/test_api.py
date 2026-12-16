@@ -43,3 +43,35 @@ def test_direct_request_needs_a_key_and_cannot_skip_the_rules(client):
 def test_there_is_no_route_that_lets_a_caller_approve_without_a_name(client):
     routes = {r.path for r in client.app.routes}
     assert "/payments/{payment_id}/approve" in routes and not any("auto" in r or "force" in r for r in routes)
+
+
+def test_bill_detail_suppliers_and_log_export(client):
+    import io
+    import zipfile
+
+    b = client.get("/bills/BILL-0008").json()
+    assert (b["sort_code"], b["account_number"]) != (b["payee_sort_code"], b["payee_account_number"])   # the changed-bank invoice
+    assert client.get("/bills/NOPE").status_code == 404
+    suppliers = {s["id"]: s for s in client.get("/payees").json()}
+    assert suppliers["P-006"]["paid_count"] == 0 and suppliers["P-007"]["active"] == 0
+    z = zipfile.ZipFile(io.BytesIO(client.get("/export").content))
+    assert sorted(z.namelist()) == ["audit_check.json", "audit_log.jsonl", "payments.json", "rules.json"]
+    assert len(z.read("audit_log.jsonl").splitlines()) == client.get("/audit/verify").json()["events"]
+    run = client.post("/runs", json={"instruction": "Pay BILL-0004"}).json()
+    assert [e["type"] for e in run["trail"]][0] == "run_started" and run["trail"][-1]["type"] == "run_finished"
+
+
+def test_parallel_reads_never_see_half_a_row(client):
+    """Screens load several endpoints at once. One shared SQLite connection must not hand back empty rows."""
+    from concurrent.futures import ThreadPoolExecutor
+    client.post("/runs", json={"instruction": "Pay BILL-0002"})
+    paths = ["/payments", "/metrics", "/bills", "/payees", "/escalations"]
+
+    def hit(i):
+        r = client.get(paths[i % len(paths)])
+        return r.status_code, r.json()
+
+    with ThreadPoolExecutor(16) as ex:
+        out = list(ex.map(hit, range(300)))
+    assert all(code == 200 for code, _ in out)
+    assert not any(isinstance(body, list) and None in body for _, body in out)
