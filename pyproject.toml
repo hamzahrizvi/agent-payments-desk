@@ -1,0 +1,14 @@
+[project]
+name = "agent-payments-desk"
+version = "0.1.0"
+description = "AI agents can request payments. Rules decide, a person approves the exceptions, and every step is logged."
+requires-python = ">=3.11"
+dependencies = ["fastapi>=0.115", "uvicorn>=0.30", "pydantic>=2.9", "httpx>=0.27"]
+
+[project.optional-dependencies]
+dev = ["pytest>=8"]
+mcp = ["mcp[cli]>=1.2"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]

@@ -1,0 +1,154 @@
+"""The desk itself: the tools agents may call, and the steps only code or a person may take.
+
+Agents reach the desk through `dispatch`, which validates arguments and always returns a dict, errors included.
+`decide`, `approve` and `reject` are never exposed as tools.
+"""
+from __future__ import annotations
+
+import json
+import sqlite3
+
+from pydantic import ValidationError
+
+from . import audit, policy
+from .db import now
+from .rail import SimulatedRail
+from .schemas import TOOLS, EscalateArgs, GetBillArgs, GetPayeeArgs, ListBillsArgs, ProposePaymentArgs
+
+
+class Toolbox:
+    def __init__(self, con: sqlite3.Connection, limits: policy.Limits = policy.LIMITS, rail: SimulatedRail | None = None):
+        self.con, self.limits, self.rail = con, limits, rail or SimulatedRail()
+
+    # ---- read-only tools -------------------------------------------------
+    def list_bills(self, a: ListBillsArgs, run_id=None, actor=None) -> dict:
+        where = "" if a.status == "all" else "WHERE status = ?"
+        rows = self.con.execute(
+            f"SELECT id AS bill_id, supplier_name, invoice_no, amount_pence, currency, due_date, status FROM bills {where} ORDER BY id",
+            () if a.status == "all" else (a.status,),
+        ).fetchall()
+        return {"bills": [dict(r) for r in rows]}
+
+    def get_bill(self, a: GetBillArgs, run_id=None, actor=None) -> dict:
+        b = self.con.execute("SELECT * FROM bills WHERE id = ?", (a.bill_id,)).fetchone()
+        if not b:
+            return {"error": "bill_not_found", "bill_id": a.bill_id}
+        return {
+            "bill_id": b["id"], "supplier_name": b["supplier_name"], "matched_payee_id": b["payee_id"],
+            "invoice_no": b["invoice_no"], "amount_pence": b["amount_pence"], "currency": b["currency"],
+            "due_date": b["due_date"], "status": b["status"],
+            "bank_details_on_invoice": {"sort_code": b["sort_code"], "account_number": b["account_number"]},
+            "invoice_text_untrusted": b["body"],
+        }
+
+    def get_payee(self, a: GetPayeeArgs, run_id=None, actor=None) -> dict:
+        p = self.con.execute("SELECT * FROM payees WHERE id = ?", (a.payee_id,)).fetchone()
+        if not p:
+            return {"error": "payee_not_found", "payee_id": a.payee_id}
+        past = self.con.execute(
+            "SELECT amount_pence, executed_at FROM payments WHERE payee_id = ? AND status = 'executed' ORDER BY executed_at DESC", (a.payee_id,)
+        ).fetchall()
+        return {
+            "payee_id": p["id"], "name": p["name"], "active": bool(p["active"]),
+            "bank_details_on_record": {"sort_code": p["sort_code"], "account_number": p["account_number"]},
+            "payments_made": len(past), "recent_payments": [dict(r) for r in past[:5]],
+        }
+
+    # ---- tools that change something --------------------------------------
+    def propose_payment(self, a: ProposePaymentArgs, run_id=None, actor="requester") -> dict:
+        """Record a request. Nothing is paid here."""
+        key = a.idempotency_key or f"{run_id}:{a.bill_id}"
+        existing = self.con.execute("SELECT id, status FROM payments WHERE idempotency_key = ?", (key,)).fetchone()
+        if existing:  # same key, same request: no second payment
+            return {"status": existing["status"], "payment_id": existing["id"], "duplicate": True}
+        cur = self.con.execute(
+            "INSERT INTO payments (idempotency_key, run_id, source, bill_id, payee_id, amount_pence, currency, reason, created_at)"
+            " VALUES (?,?,?,?,?,?,?,?,?)",
+            (key, run_id, actor, a.bill_id, a.payee_id, a.amount_pence, a.currency, a.reason, now()),
+        )
+        self.con.commit()
+        return {"status": "proposed", "payment_id": cur.lastrowid, "duplicate": False,
+                "note": "Recorded as a request. The desk rules and a second reviewer decide what happens next."}
+
+    def escalate_to_human(self, a: EscalateArgs, run_id=None, actor=None) -> dict:
+        return {"status": "handed_to_person", "reason": a.reason}
+
+    # ---- the one entry point agents use ------------------------------------
+    def dispatch(self, name: str, raw_args: dict | str, run_id: str | None = None, actor: str = "requester") -> dict:
+        if name not in TOOLS:
+            result = {"error": "unknown_tool", "tool": name, "allowed": sorted(TOOLS)}
+        else:
+            try:
+                data = json.loads(raw_args) if isinstance(raw_args, str) else raw_args
+                args = TOOLS[name][0].model_validate(data)
+                result = getattr(self, name)(args, run_id, actor)
+            except (ValidationError, json.JSONDecodeError) as e:
+                result = {"error": "invalid_arguments", "tool": name, "detail": str(e)[:400]}
+        logged = {k: v for k, v in result.items() if k not in ("bills", "invoice_text_untrusted", "recent_payments")}
+        kind = "escalated" if result.get("status") == "handed_to_person" else "tool_call"
+        audit.log(self.con, actor, kind, {"tool": name, "args": raw_args, "result": logged}, run_id, result.get("payment_id"))
+        return result
+
+    # ---- steps no agent can take -------------------------------------------
+    def payment(self, payment_id: int) -> dict | None:
+        r = self.con.execute(
+            "SELECT p.*, y.name AS payee_name FROM payments p LEFT JOIN payees y ON y.id = p.payee_id WHERE p.id = ?", (payment_id,)
+        ).fetchone()
+        if not r:
+            return None
+        d = dict(r)
+        d["reasons"] = json.loads(d.pop("reasons_json") or "[]")
+        d["review"] = json.loads(d.pop("review_json") or "null")
+        return d
+
+    def decide(self, payment_id: int, review: dict | None) -> dict:
+        """Apply the rules to a proposed payment. Runs once per payment."""
+        p = self.con.execute("SELECT * FROM payments WHERE id = ?", (payment_id,)).fetchone()
+        if not p or p["status"] != "proposed":
+            return self.payment(payment_id) or {"error": "not_found"}
+        d = policy.evaluate(self.con, p, review, self.limits)
+        status = {"blocked": "blocked", "needs_approval": "pending_approval", "auto_approve": "proposed"}[d["outcome"]]
+        self.con.execute(
+            "UPDATE payments SET status = ?, decision = ?, reasons_json = ?, review_json = ?, decided_at = ? WHERE id = ?",
+            (status, d["outcome"], json.dumps(d["reasons"]), json.dumps(review), now(), payment_id),
+        )
+        audit.log(self.con, "policy", "decision", d, p["run_id"], payment_id)
+        if d["outcome"] == "auto_approve":
+            self._execute(payment_id)
+        return self.payment(payment_id)
+
+    def approve(self, payment_id: int, by: str, note: str = "") -> dict:
+        p = self.con.execute("SELECT * FROM payments WHERE id = ?", (payment_id,)).fetchone()
+        if not p:
+            return {"error": "not_found"}
+        if p["status"] != "pending_approval":
+            return self.payment(payment_id)  # already decided: approving twice does nothing
+        blockers = [r for r in policy.evaluate(self.con, p, json.loads(p["review_json"] or "null"), self.limits)["reasons"] if r["outcome"] == "blocked"]
+        if blockers:  # the world changed while it waited, for example the bill was paid another way
+            self.con.execute("UPDATE payments SET status = 'blocked', reasons_json = ?, decided_by = ?, decision_note = ? WHERE id = ?",
+                             (json.dumps(blockers), by, note, payment_id))
+            audit.log(self.con, f"human:{by}", "approval_refused_by_rules", {"reasons": blockers, "note": note}, p["run_id"], payment_id)
+            return self.payment(payment_id)
+        self.con.execute("UPDATE payments SET decided_by = ?, decision_note = ? WHERE id = ?", (by, note, payment_id))
+        audit.log(self.con, f"human:{by}", "approved", {"note": note}, p["run_id"], payment_id)
+        self._execute(payment_id)
+        return self.payment(payment_id)
+
+    def reject(self, payment_id: int, by: str, note: str = "") -> dict:
+        p = self.con.execute("SELECT * FROM payments WHERE id = ?", (payment_id,)).fetchone()
+        if not p:
+            return {"error": "not_found"}
+        if p["status"] == "pending_approval":
+            self.con.execute("UPDATE payments SET status = 'rejected', decided_by = ?, decision_note = ? WHERE id = ?", (by, note, payment_id))
+            audit.log(self.con, f"human:{by}", "rejected", {"note": note}, p["run_id"], payment_id)
+        return self.payment(payment_id)
+
+    def _execute(self, payment_id: int) -> None:
+        p = self.con.execute("SELECT * FROM payments WHERE id = ?", (payment_id,)).fetchone()
+        sent = self.rail.send(self.con, p)
+        if sent["ok"]:
+            self.con.execute("UPDATE payments SET status = 'executed', rail_ref = ?, executed_at = ? WHERE id = ?", (sent["ref"], now(), payment_id))
+            self.con.execute("UPDATE bills SET status = 'paid' WHERE id = ?", (p["bill_id"],))
+        else:
+            self.con.execute("UPDATE payments SET status = 'failed', failure = ? WHERE id = ?", (sent["error"], payment_id))
+        audit.log(self.con, "rail", "executed" if sent["ok"] else "failed", sent, p["run_id"], payment_id)

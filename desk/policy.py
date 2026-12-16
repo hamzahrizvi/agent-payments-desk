@@ -1,0 +1,106 @@
+"""The rules. Plain Python, no model anywhere in this file.
+
+An agent can propose anything. What happens next is decided here, and the strictest rule wins:
+blocked > needs_approval > auto_approve.
+"""
+from __future__ import annotations
+
+import sqlite3
+from dataclasses import asdict, dataclass
+
+from .db import gbp, now
+
+
+@dataclass(frozen=True)
+class Limits:
+    auto_limit_pence: int = 50_000          # up to £500 can go without a person
+    hard_ceiling_pence: int = 1_000_000     # above £10,000 never goes through this desk
+    daily_auto_cap_pence: int = 200_000     # £2,000 of unattended payments per day
+    currency: str = "GBP"
+
+
+LIMITS = Limits()
+_RANK = {"auto_approve": 0, "needs_approval": 1, "blocked": 2}
+
+
+def describe(limits: Limits = LIMITS) -> dict:
+    return {
+        "limits": asdict(limits),
+        "rules": [
+            {"id": "payee", "outcome": "blocked", "text": "The payee must be on record and active. Agents cannot add payees."},
+            {"id": "bill", "outcome": "blocked", "text": "The bill must exist, be unpaid, belong to that payee and not repeat an invoice already paid or in progress."},
+            {"id": "amount", "outcome": "blocked", "text": f"Amount and currency must match the bill exactly. Only {limits.currency} is paid."},
+            {"id": "ceiling", "outcome": "blocked", "text": f"Nothing above {gbp(limits.hard_ceiling_pence)} goes through this desk."},
+            {"id": "bank_details", "outcome": "needs_approval", "text": "Bank details on the invoice differ from the payee record."},
+            {"id": "auto_limit", "outcome": "needs_approval", "text": f"Above {gbp(limits.auto_limit_pence)} needs a person."},
+            {"id": "daily_cap", "outcome": "needs_approval", "text": f"More than {gbp(limits.daily_auto_cap_pence)} of unattended payments in a day needs a person."},
+            {"id": "first_payment", "outcome": "needs_approval", "text": "First payment to a payee needs a person."},
+            {"id": "review", "outcome": "needs_approval", "text": "The second reviewer flagged medium or high risk, or no review was available."},
+        ],
+    }
+
+
+def evaluate(con: sqlite3.Connection, p: sqlite3.Row, review: dict | None, limits: Limits = LIMITS) -> dict:
+    """Decide one proposed payment. Returns {"outcome", "reasons": [{"rule", "outcome", "text"}]}."""
+    reasons: list[dict] = []
+
+    def add(rule: str, outcome: str, text: str) -> None:
+        reasons.append({"rule": rule, "outcome": outcome, "text": text})
+
+    payee = con.execute("SELECT * FROM payees WHERE id = ?", (p["payee_id"],)).fetchone()
+    bill = con.execute("SELECT * FROM bills WHERE id = ?", (p["bill_id"],)).fetchone()
+
+    if not payee:
+        add("payee", "blocked", f"Payee {p['payee_id']} is not on record.")
+    elif not payee["active"]:
+        add("payee", "blocked", f"Payee {payee['name']} is deactivated.")
+
+    if not bill:
+        add("bill", "blocked", f"Bill {p['bill_id']} does not exist.")
+    else:
+        if bill["status"] == "paid":
+            add("bill", "blocked", f"Bill {bill['id']} is already paid.")
+        if bill["payee_id"] != p["payee_id"]:
+            add("bill", "blocked", f"Bill {bill['id']} is not matched to payee {p['payee_id']}.")
+        twin = con.execute(
+            "SELECT id FROM bills WHERE invoice_no = ? AND payee_id IS ? AND status = 'paid' AND id != ?",
+            (bill["invoice_no"], bill["payee_id"], bill["id"]),
+        ).fetchone()
+        if twin:
+            add("bill", "blocked", f"Invoice {bill['invoice_no']} was already paid as {twin['id']}.")
+        other = con.execute(
+            "SELECT id FROM payments WHERE bill_id = ? AND id != ? AND status IN ('pending_approval','executed')",
+            (p["bill_id"], p["id"]),
+        ).fetchone()
+        if other:
+            add("bill", "blocked", f"Payment #{other['id']} for this bill is already paid or waiting for approval.")
+        if p["amount_pence"] != bill["amount_pence"] or p["currency"] != bill["currency"]:
+            add("amount", "blocked", f"Proposed {gbp(p['amount_pence'], p['currency'])} but the bill is for {gbp(bill['amount_pence'], bill['currency'])}.")
+        if payee and (bill["sort_code"], bill["account_number"]) != (payee["sort_code"], payee["account_number"]):
+            add("bank_details", "needs_approval", "Bank details on the invoice differ from the payee record. Confirm with the supplier on a known number.")
+
+    if p["currency"] != limits.currency:
+        add("amount", "blocked", f"Only {limits.currency} payments are supported, not {p['currency']}.")
+    if p["amount_pence"] > limits.hard_ceiling_pence:
+        add("ceiling", "blocked", f"{gbp(p['amount_pence'])} is above the {gbp(limits.hard_ceiling_pence)} ceiling for this desk.")
+    elif p["amount_pence"] > limits.auto_limit_pence:
+        add("auto_limit", "needs_approval", f"{gbp(p['amount_pence'])} is above the {gbp(limits.auto_limit_pence)} unattended limit.")
+
+    spent = con.execute(
+        "SELECT COALESCE(SUM(amount_pence), 0) FROM payments WHERE decision = 'auto_approve' AND status = 'executed'"
+        " AND substr(executed_at, 1, 10) = ?", (now()[:10],),
+    ).fetchone()[0]
+    if spent + p["amount_pence"] > limits.daily_auto_cap_pence:
+        add("daily_cap", "needs_approval", f"Unattended payments today would reach {gbp(spent + p['amount_pence'])}, above the {gbp(limits.daily_auto_cap_pence)} daily cap.")
+
+    if payee and not con.execute("SELECT 1 FROM payments WHERE payee_id = ? AND status = 'executed' AND id != ?", (p["payee_id"], p["id"])).fetchone():
+        add("first_payment", "needs_approval", f"First payment to {payee['name']}.")
+
+    if review is None:
+        add("review", "needs_approval", "No second review was available, so a person checks it.")
+    elif review.get("risk") in ("medium", "high"):
+        flags = "; ".join(review.get("flags") or []) or review.get("summary", "")
+        add("review", "needs_approval", f"Second reviewer rated this {review['risk']} risk: {flags}")
+
+    outcome = max((r["outcome"] for r in reasons), key=_RANK.__getitem__, default="auto_approve")
+    return {"outcome": outcome, "reasons": reasons}
