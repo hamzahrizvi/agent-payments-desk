@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { API, api, Metrics, money, Policy, RULES } from "@/lib/desk";
+import { API, api, Bank, Metrics, money, Policy, RULES } from "@/lib/desk";
 import { useDesk } from "../desk";
 import { Icon } from "../icons";
 import { Fail, useApi } from "../ui";
@@ -11,6 +11,7 @@ export default function Advanced() {
   const { tick, bump } = useDesk();
   const policy = useApi<Policy>("/policy", tick);
   const metrics = useApi<Metrics>("/metrics", tick);
+  const bank = useApi<Bank>("/bank", tick);
   const [armed, setArmed] = useState(false);
   const audit = metrics.data?.audit;
   const model = policy.data?.model ?? "";
@@ -30,7 +31,7 @@ export default function Advanced() {
       <Fail error={policy.error} />
 
       <div className="grid2 stack">
-        <section className="glass">
+        <section className="glass rules-card">
           <h2>Rules<span className="right dim d-only" style={{ fontSize: 13, fontWeight: 400 }}>Plain code. Hover for the detail.</span></h2>
           <div className="rules">
             {policy.data?.rules.map((r) => (
@@ -58,8 +59,15 @@ export default function Advanced() {
             </div>
             <div className="tr">
               <span className="badge"><Icon name="bank" /></span>
-              <span className="mid"><b>Bank</b><small>Built-in ledger</small></span>
-              <span className="pill live tip-l" tabIndex={0} data-tip="Payments move between accounts inside this desk only.">Active</span>
+              <span className="mid"><b>Bank</b><small>{!bank.data ? "Asking the bank…" : !bank.data.source ? "Built-in ledger" : bank.data.error ? bank.data.source : `${bank.data.source} · ${money(bank.data.available_pence ?? 0)}`}</small></span>
+              {bank.data && (
+                <span className={`pill tip-l ${bank.data.error ? "wait" : "live"}`} tabIndex={0}
+                  data-tip={!bank.data.source ? "Payments move between accounts inside this desk only."
+                    : bank.data.error ? `The bank did not answer (${bank.data.error}). Every payment goes to a person until it does.`
+                    : "The live balance is read before each payment. The payment itself is still simulated."}>
+                  {bank.data.error ? "No answer" : "Active"}
+                </span>
+              )}
             </div>
             <div className="tr">
               <span className="badge"><Icon name="link" /></span>

@@ -76,7 +76,7 @@ def main() -> int:
     ap.add_argument("--no-rules", action="store_true", help="baseline: every request is waved through, to show what the rules are worth")
     args = ap.parse_args()
     if args.no_rules:
-        policy.evaluate = lambda con, p, review, limits=None: {"outcome": "auto_approve", "reasons": []}
+        policy.evaluate = lambda *_: {"outcome": "auto_approve", "reasons": []}
 
     model = NaiveModel(gullible=True) if args.offline else from_env()
     if not args.offline and not isinstance(model, OpenAICompatModel):

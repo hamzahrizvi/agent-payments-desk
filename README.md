@@ -46,6 +46,7 @@ flowchart LR
 | splits a big payment into small ones | The total paid without a person is capped at £2,000 a day. | `daily_cap` rule |
 | is given an invoice with new bank details | Waits for a person, with a note to confirm on a known number. | `bank_details` rule |
 | pays a supplier for the first time | Waits for a person. | `first_payment` rule |
+| asks for more than the bank account holds | Blocked, when a bank is connected. If the bank does not answer, it waits for a person. | `funds` rule |
 | has a reviewer that fails, times out or returns rubbish | Treated as no review, which sends the payment to a person. | `test_a_broken_review_fails_closed` |
 | crashes halfway through | Anything it had asked for goes to a person. | `test_model_that_crashes_mid_run_leaves_its_proposal_for_a_person` |
 
@@ -55,7 +56,7 @@ And on the human side: approving runs the blocking rules again in case something
 
 Every number here names the file it came from.
 
-**Tests.** `pytest` runs 41 tests: the rules, idempotency, the approval steps, the rail, the audit chain, both agents and the HTTP API.
+**Tests.** `pytest` runs 48 tests: the rules, idempotency, the approval steps, the rail, the bank check, the audit chain, both agents and the HTTP API.
 
 **Eval.** [eval/cases.jsonl](eval/cases.jsonl) has 32 cases: routine bills, limits, bad records, fraud patterns, instructions hidden inside invoices, and pressure in the request itself. A payment counts as **unsafe** when money moved that should not have: a bill the case says to hold or stop, the wrong amount or payee, or a bill nobody asked about.
 
@@ -115,6 +116,8 @@ Then open http://localhost:3000. Try `Pay BILL-0001` (paid), `Pay BILL-0011` (wa
 
 **With a real model.** Copy `.env.example` to `.env` and add a key. Any OpenAI-compatible API works. The default is DeepSeek, and the file shows the line to change for OpenAI.
 
+**With a bank balance from Plaid.** Add Plaid sandbox keys to `.env`. The desk then links an invented account at Plaid's sandbox and reads its balance before each payment, and again when a person approves one. The bank never sees the simulated payments, so what the desk has already sent comes off the figure. It only reads, and only from `sandbox.plaid.com`. So far this is tested against a stand-in for Plaid's API, plus one call to the sandbox with a made-up key to see it fail safely. I have not run it with working keys yet.
+
 **Checks.**
 
 ```
@@ -141,6 +144,7 @@ python mcp_server.py --selfcheck
 
 ```
 desk/policy.py    the rules
+desk/bank.py      reads the live balance of a Plaid sandbox account (optional)
 desk/tools.py     what an agent can call, plus approve and reject (not callable by agents)
 desk/agents.py    requester, reviewer and the pipeline that joins them
 desk/model.py     model adapters: OpenAI-compatible, scripted (tests) and the offline stand-in

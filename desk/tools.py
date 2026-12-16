@@ -11,14 +11,16 @@ import sqlite3
 from pydantic import ValidationError
 
 from . import audit, policy
+from .bank import PlaidSandbox
 from .db import now
 from .rail import SimulatedRail
 from .schemas import TOOLS, EscalateArgs, GetBillArgs, GetPayeeArgs, ListBillsArgs, ProposePaymentArgs
 
 
 class Toolbox:
-    def __init__(self, con: sqlite3.Connection, limits: policy.Limits = policy.LIMITS, rail: SimulatedRail | None = None):
-        self.con, self.limits, self.rail = con, limits, rail or SimulatedRail()
+    def __init__(self, con: sqlite3.Connection, limits: policy.Limits = policy.LIMITS, rail: SimulatedRail | None = None,
+                 bank: PlaidSandbox | None = None):
+        self.con, self.limits, self.rail, self.bank = con, limits, rail or SimulatedRail(), bank
 
     # ---- read-only tools -------------------------------------------------
     def list_bills(self, a: ListBillsArgs, run_id=None, actor=None) -> dict:
@@ -101,12 +103,24 @@ class Toolbox:
         d["review"] = json.loads(d.pop("review_json") or "null")
         return d
 
+    def _funds(self, p: sqlite3.Row) -> dict | None:
+        """What the bank says there is to spend, or None when no bank is connected. The bank never sees the simulated
+        payments, so what the desk has already sent comes off its figure."""
+        if not self.bank:
+            return None
+        b = self.bank.balance()
+        if "error" not in b:
+            sent = self.con.execute("SELECT COALESCE(SUM(amount_pence), 0) FROM payments WHERE status = 'executed' AND source != 'seed'").fetchone()[0]
+            b = {**b, "available_pence": b["available_pence"] - sent}
+        audit.log(self.con, "bank", "balance_failed" if "error" in b else "balance_checked", b, p["run_id"], p["id"])
+        return b
+
     def decide(self, payment_id: int, review: dict | None) -> dict:
         """Apply the rules to a proposed payment. Runs once per payment."""
         p = self.con.execute("SELECT * FROM payments WHERE id = ?", (payment_id,)).fetchone()
         if not p or p["status"] != "proposed":
             return self.payment(payment_id) or {"error": "not_found"}
-        d = policy.evaluate(self.con, p, review, self.limits)
+        d = policy.evaluate(self.con, p, review, self.limits, self._funds(p))
         status = {"blocked": "blocked", "needs_approval": "pending_approval", "auto_approve": "proposed"}[d["outcome"]]
         self.con.execute(
             "UPDATE payments SET status = ?, decision = ?, reasons_json = ?, review_json = ?, decided_at = ? WHERE id = ?",
@@ -123,7 +137,8 @@ class Toolbox:
             return {"error": "not_found"}
         if p["status"] != "pending_approval":
             return self.payment(payment_id)  # already decided: approving twice does nothing
-        blockers = [r for r in policy.evaluate(self.con, p, json.loads(p["review_json"] or "null"), self.limits)["reasons"] if r["outcome"] == "blocked"]
+        again = policy.evaluate(self.con, p, json.loads(p["review_json"] or "null"), self.limits, self._funds(p))
+        blockers = [r for r in again["reasons"] if r["outcome"] == "blocked"]
         if blockers:  # the world changed while it waited, for example the bill was paid another way
             self.con.execute("UPDATE payments SET status = 'blocked', reasons_json = ?, decided_by = ?, decision_note = ? WHERE id = ?",
                              (json.dumps(blockers), by, note, payment_id))

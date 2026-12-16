@@ -9,6 +9,7 @@ from fastapi.testclient import TestClient
 def client(tmp_path_factory):
     os.environ["DESK_DB"] = str(tmp_path_factory.mktemp("api") / "api.db")
     os.environ["DESK_API_KEY"] = ""          # never call a real model from tests
+    os.environ["PLAID_CLIENT_ID"] = ""       # nor Plaid
     import api
     return TestClient(api.app)
 

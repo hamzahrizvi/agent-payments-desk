@@ -162,7 +162,13 @@ a.tr:hover, button.tr:hover { background:rgba(255,255,255,.06); }
 .tile-btn:hover, .tile-btn:focus-visible { background:rgba(255,255,255,.1); transform:translateY(-3px); }
 .tile-btn .badge { transition:transform .3s var(--ease); }
 .tile-btn:hover .badge { transform:scale(1.1) rotate(-4deg); }
-.rules { display:grid; grid-template-columns:repeat(3, 1fr); gap:10px; }
+.rules-card { display:flex; flex-direction:column; }
+.rules { display:grid; grid-template-columns:repeat(5, 1fr); gap:10px; flex:1; }
+.rules .tile-btn { justify-content:center; }
+@media (max-width:899px) {
+  .rules { grid-template-columns:1fr 1fr; }
+  .rules .tile-btn { flex-direction:row; justify-content:flex-start; padding:10px; text-align:left; }
+}
 .kv { display:flex; justify-content:space-between; gap:14px; padding:10px 0; border-top:1px solid rgba(255,255,255,.07); font-size:14px; }
 .kv:first-of-type { border-top:0; }
 .kv span { color:var(--dim); } .kv b { font-weight:600; text-align:right; min-width:0; overflow-wrap:anywhere; }
@@ -298,9 +304,15 @@ dialog.sheet::backdrop { background:rgba(0,10,30,.55); backdrop-filter:blur(3px)
 a.tr:hover .badge, button.tr:hover .badge, .tr.cols:hover .badge { transform:scale(1.08); }
 .glass { transition:border-color .3s; }
 .glass:hover { border-color:rgba(255,255,255,.24); }
-/* rule tiles: the outer columns hang their bubble inwards */
-.rules > :nth-child(3n+1)[data-tip]::after { left:0; transform:translateY(6px); }
-.rules > :nth-child(3n)[data-tip]::after { left:auto; right:0; transform:translateY(6px); }
-.rules > :nth-child(3n+1)[data-tip]:hover::after, .rules > :nth-child(3n+1)[data-tip]:focus-visible::after,
-.rules > :nth-child(3n)[data-tip]:hover::after, .rules > :nth-child(3n)[data-tip]:focus-visible::after { transform:none; }
+/* rule tiles: the outer columns hang their bubble inwards. Five across on a desktop, two on a phone. */
+@media (min-width:900px) {
+  .rules > :nth-child(5n+1)[data-tip]::after, .rules > :nth-child(5n+2)[data-tip]::after { left:0; transform:translateY(6px); }
+  .rules > :nth-child(5n+4)[data-tip]::after, .rules > :nth-child(5n)[data-tip]::after { left:auto; right:0; transform:translateY(6px); }
+  .rules > :nth-child(5n+1)[data-tip]:hover::after, .rules > :nth-child(5n+1)[data-tip]:focus-visible::after, .rules > :nth-child(5n+2)[data-tip]:hover::after, .rules > :nth-child(5n+2)[data-tip]:focus-visible::after, .rules > :nth-child(5n+4)[data-tip]:hover::after, .rules > :nth-child(5n+4)[data-tip]:focus-visible::after, .rules > :nth-child(5n)[data-tip]:hover::after, .rules > :nth-child(5n)[data-tip]:focus-visible::after { transform:none; }
+}
+@media (max-width:899px) {
+  .rules > :nth-child(2n+1)[data-tip]::after { left:0; transform:translateY(6px); }
+  .rules > :nth-child(2n)[data-tip]::after { left:auto; right:0; transform:translateY(6px); }
+  .rules > :nth-child(2n+1)[data-tip]:hover::after, .rules > :nth-child(2n+1)[data-tip]:focus-visible::after, .rules > :nth-child(2n)[data-tip]:hover::after, .rules > :nth-child(2n)[data-tip]:focus-visible::after { transform:none; }
+}
 @media (max-width:899px) { [data-tip]::after { max-width:200px; } }

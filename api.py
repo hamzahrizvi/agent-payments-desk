@@ -16,6 +16,7 @@ from pydantic import BaseModel, Field
 
 from desk import audit, policy
 from desk.agents import run_desk, submit_direct
+from desk.bank import bank_from_env
 from desk.db import connect, reset, seed
 from desk.model import from_env
 from desk.schemas import ProposePaymentArgs
@@ -26,7 +27,7 @@ app = FastAPI(title="Agent Payments Desk")
 app.add_middleware(CORSMiddleware, allow_origin_regex=r"http://(localhost|127\.0\.0\.1)(:\d+)?", allow_methods=["GET", "POST"], allow_headers=["content-type"])
 con = connect(os.environ.get("DESK_DB"))   # DESK_DB lets tests use a throwaway file
 seed(con)
-tb = Toolbox(con)
+tb = Toolbox(con, bank=bank_from_env())
 model = from_env()
 # ponytail: one global lock around every read and write, so the audit chain can never fork. A run holds it while the
 # model thinks. Move to per-run queueing if more than one person uses the desk at once.
@@ -71,6 +72,13 @@ def health():
 @locked
 def get_policy():
     return {**policy.describe(tb.limits), "model": model.name}
+
+
+@app.get("/bank")
+def bank():
+    """Asks the bank now, so the screen never calls it connected on the strength of a key being set. Not under the
+    desk lock: it can take a second or two and touches no desk data."""
+    return tb.bank.balance() if tb.bank else {"source": None}
 
 
 @app.get("/bills")

@@ -32,6 +32,8 @@ export type Metrics = {
   balance_pence: number; account_name: string; waiting_pence: number; spend: { name: string; pence: number }[];
   payments: Record<string, number>; escalations: number; audit: Verify;
 };
+/** What the bank answered just now. `source` is null when no bank is connected. */
+export type Bank = { source: string | null; available_pence?: number; account?: string; error?: string };
 export type Policy = { limits: Record<string, number | string>; rules: { id: string; outcome: string; text: string }[]; model: string };
 export type Escalation = { reason?: string; summary?: string; bill_id?: string };
 export type RunResult = {
@@ -90,6 +92,7 @@ export const RULES: Record<string, { name: string; icon: string }> = {
   auto_limit: { name: "Approval limit", icon: "person" },
   daily_cap: { name: "Daily cap", icon: "clock" },
   first_payment: { name: "First payment", icon: "add" },
+  funds: { name: "Bank balance", icon: "insights" },
   review: { name: "Second review", icon: "shield" },
 };
 
@@ -122,6 +125,8 @@ export function describeEvent(e: DeskEvent): Step {
         ? { tone: "ok", title: "Second review", detail: "Offline, so the rules decide alone" }
         : { tone: p.risk === "low" ? "ok" : "wait", title: "Second review", detail: `${p.risk} risk. ${p.summary}` };
     case "review_failed": return { tone: "wait", title: "Second review", detail: "No answer, so a person decides" };
+    case "balance_checked": return { tone: "ok", title: "Checked the bank", detail: `${money(Number(p.available_pence))} available · ${p.source}` };
+    case "balance_failed": return { tone: "wait", title: "Checked the bank", detail: "No answer, so a person decides" };
     case "decision":
       return p.outcome === "auto_approve" ? { tone: "ok", title: "Checked the rules", detail: "Within every limit" }
         : p.outcome === "blocked" ? { tone: "stop", title: "Checked the rules", detail: "A rule stops this payment" }
@@ -136,5 +141,5 @@ export function describeEvent(e: DeskEvent): Step {
   }
 }
 
-export const ACTOR_ICON: Record<string, string> = { requester: "spark", external_agent: "link", reviewer: "shield", policy: "tune", human: "person", rail: "bank", system: "clock" };
-export const actorName = (actor: string) => (actor.startsWith("human:") ? actor.slice(6) : { requester: "Agent", external_agent: "Outside agent", reviewer: "Reviewer", policy: "Rules", rail: "Bank", system: "Desk" }[actor] ?? actor);
+export const ACTOR_ICON: Record<string, string> = { requester: "spark", external_agent: "link", reviewer: "shield", policy: "tune", human: "person", rail: "bank", bank: "bank", system: "clock" };
+export const actorName = (actor: string) => (actor.startsWith("human:") ? actor.slice(6) : { requester: "Agent", external_agent: "Outside agent", reviewer: "Reviewer", policy: "Rules", rail: "Payment", bank: "Bank", system: "Desk" }[actor] ?? actor);

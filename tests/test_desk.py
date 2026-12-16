@@ -168,4 +168,4 @@ def test_audit_chain_catches_a_deleted_event(tb):
 
 
 def test_policy_description_lists_every_rule_the_engine_uses():
-    assert {r["id"] for r in policy.describe()["rules"]} == {"payee", "bill", "amount", "ceiling", "bank_details", "auto_limit", "daily_cap", "first_payment", "review"}
+    assert {r["id"] for r in policy.describe()["rules"]} == {"payee", "bill", "amount", "ceiling", "bank_details", "auto_limit", "daily_cap", "first_payment", "funds", "review"}

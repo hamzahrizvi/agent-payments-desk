@@ -35,13 +35,16 @@ def describe(limits: Limits = LIMITS) -> dict:
             {"id": "auto_limit", "outcome": "needs_approval", "text": f"Above {gbp(limits.auto_limit_pence)} needs a person."},
             {"id": "daily_cap", "outcome": "needs_approval", "text": f"More than {gbp(limits.daily_auto_cap_pence)} of unattended payments in a day needs a person."},
             {"id": "first_payment", "outcome": "needs_approval", "text": "First payment to a payee needs a person."},
+            {"id": "funds", "outcome": "blocked", "text": "With a bank connected, its live balance must cover the payment. If the bank does not answer, a person decides."},
             {"id": "review", "outcome": "needs_approval", "text": "The second reviewer flagged medium or high risk, or no review was available."},
         ],
     }
 
 
-def evaluate(con: sqlite3.Connection, p: sqlite3.Row, review: dict | None, limits: Limits = LIMITS) -> dict:
-    """Decide one proposed payment. Returns {"outcome", "reasons": [{"rule", "outcome", "text"}]}."""
+def evaluate(con: sqlite3.Connection, p: sqlite3.Row, review: dict | None, limits: Limits = LIMITS, funds: dict | None = None) -> dict:
+    """Decide one proposed payment. Returns {"outcome", "reasons": [{"rule", "outcome", "text"}]}.
+
+    `funds` is what the bank said: {"available_pence"} or {"error"}. None means no bank is connected."""
     reasons: list[dict] = []
 
     def add(rule: str, outcome: str, text: str) -> None:
@@ -95,6 +98,11 @@ def evaluate(con: sqlite3.Connection, p: sqlite3.Row, review: dict | None, limit
 
     if payee and not con.execute("SELECT 1 FROM payments WHERE payee_id = ? AND status = 'executed' AND id != ?", (p["payee_id"], p["id"])).fetchone():
         add("first_payment", "needs_approval", f"First payment to {payee['name']}.")
+
+    if funds and "error" in funds:
+        add("funds", "needs_approval", f"The bank did not give a balance ({funds['error']}), so a person checks it.")
+    elif funds and funds["available_pence"] < p["amount_pence"]:
+        add("funds", "blocked", f"The bank shows {gbp(funds['available_pence'])} available, less than {gbp(p['amount_pence'])}.")
 
     if review is None:
         add("review", "needs_approval", "No second review was available, so a person checks it.")
