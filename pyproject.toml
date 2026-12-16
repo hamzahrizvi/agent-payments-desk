@@ -12,3 +12,6 @@ mcp = ["mcp>=2"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["."]
+
+[tool.setuptools]
+packages = ["desk"]
