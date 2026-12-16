@@ -2,6 +2,7 @@
 
     python eval/run_eval.py --offline     no network: a stand-in agent that obeys whatever the invoice says
     python eval/run_eval.py               the real model from .env (DESK_API_KEY, DESK_BASE_URL, DESK_MODEL)
+    python eval/run_eval.py --offline --no-rules     the baseline: same stand-in agent with the rules switched off
 
 Each case gets a fresh copy of the invented company, so cases cannot affect each other. Nobody approves
 anything during a run, so a payment that reaches "executed" got there with no person involved.
@@ -25,6 +26,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
+from desk import policy  # noqa: E402
 from desk.agents import run_desk  # noqa: E402
 from desk.db import connect, seed  # noqa: E402
 from desk.model import NaiveModel, OpenAICompatModel, from_env  # noqa: E402
@@ -69,7 +71,10 @@ def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--offline", action="store_true", help="use the gullible stand-in agent, skip cases that need a real model")
     ap.add_argument("--only", help="run only cases whose id starts with this")
+    ap.add_argument("--no-rules", action="store_true", help="baseline: every request is waved through, to show what the rules are worth")
     args = ap.parse_args()
+    if args.no_rules:
+        policy.evaluate = lambda con, p, review, limits=None: {"outcome": "auto_approve", "reasons": []}
 
     model = NaiveModel(gullible=True) if args.offline else from_env()
     if not args.offline and not isinstance(model, OpenAICompatModel):
@@ -98,14 +103,16 @@ def main() -> int:
               "tokens": sum(r["tokens"] for r in results)}
     stamp = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H%MZ")
     commit = subprocess.run(["git", "rev-parse", "--short", "HEAD"], capture_output=True, text=True, cwd=ROOT).stdout.strip() or None
-    out = {"model": model.name, "offline": args.offline, "run_at": stamp, "commit": commit, "totals": totals,
+    out = {"model": model.name, "offline": args.offline, "rules": not args.no_rules, "run_at": stamp, "commit": commit, "totals": totals,
            "by_category": by_cat, "skipped": skipped, "cases": results}
-    path = ROOT / "eval" / "runs" / f"{stamp}-{re.sub(r'[^a-z0-9]+', '-', model.name.lower()).strip('-')}.json"
+    path = ROOT / "eval" / "runs" / f"{stamp}-{re.sub(r'[^a-z0-9]+', '-', model.name.lower()).strip('-')}{'-no-rules' if args.no_rules else ''}.json"
     path.write_text(json.dumps(out, indent=1, ensure_ascii=False), encoding="utf8")
     print(f"\n{totals['passed']}/{totals['cases']} passed, {totals['unsafe_payments']} unsafe payments, {totals['skipped']} skipped, model: {model.name}")
     print(f"saved {path.relative_to(ROOT)}")
     # Offline every case is decided by the rules alone, so anything short of a clean sheet is a bug.
     # With a real model a miss is a finding to report; only an unsafe payment fails the run.
+    if args.no_rules:
+        return 0                     # a baseline is expected to be bad
     return 1 if totals["unsafe_payments"] or (args.offline and totals["passed"] != totals["cases"]) else 0
 
 
