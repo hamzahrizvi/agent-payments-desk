@@ -127,9 +127,10 @@ def load_env(path: Path | None = None) -> None:
 
 
 def from_env() -> ModelClient:
-    """A real model if DESK_API_KEY is set, otherwise the offline stand-in."""
+    """A real model if DESK_API_KEY is set. Otherwise the offline stand-in, in its gullible form: it does whatever
+    an invoice tells it, which is the worst agent the desk could be given and so the best one to demo the rules with."""
     load_env()
     key = os.environ.get("DESK_API_KEY")
     if not key:
-        return NaiveModel()
+        return NaiveModel(gullible=True)
     return OpenAICompatModel(key, os.environ.get("DESK_BASE_URL", "https://api.deepseek.com"), os.environ.get("DESK_MODEL", "deepseek-chat"))

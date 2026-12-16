@@ -14,7 +14,7 @@ def client(tmp_path_factory):
 
 
 def test_run_wait_approve_and_read_the_trail(client):
-    assert client.get("/health").json() == {"ok": True, "model": "offline stand-in"}
+    assert client.get("/health").json() == {"ok": True, "model": "offline stand-in (gullible)"}
     assert len(client.get("/bills").json()) == 21
 
     run = client.post("/runs", json={"instruction": "Pay BILL-0011"}).json()

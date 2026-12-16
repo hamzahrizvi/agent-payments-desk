@@ -8,6 +8,7 @@ import os
 import threading
 
 from fastapi import FastAPI, HTTPException
+from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
 from desk import audit, policy
@@ -18,6 +19,8 @@ from desk.schemas import ProposePaymentArgs
 from desk.tools import Toolbox
 
 app = FastAPI(title="Agent Payments Desk")
+# The web screen runs on another local port. Only local origins may call the desk.
+app.add_middleware(CORSMiddleware, allow_origin_regex=r"http://(localhost|127\.0\.0\.1)(:\d+)?", allow_methods=["GET", "POST"], allow_headers=["content-type"])
 con = connect(os.environ.get("DESK_DB"))   # DESK_DB lets tests use a throwaway file
 seed(con)
 tb = Toolbox(con)
