@@ -124,6 +124,7 @@ a.tr:hover, button.tr:hover { background:rgba(255,255,255,.06); }
 .mid { flex:1; min-width:0; }
 .mid b { display:block; font-weight:600; font-size:15px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .mid small { display:block; color:var(--dim); font-size:13px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+[data-tour="approval"] .mid :is(b, small) { white-space:normal; }
 .c { display:none; }
 .amt { font-weight:600; font-variant-numeric:tabular-nums; white-space:nowrap; text-align:right; }
 .chev { color:var(--dim); width:20px; height:20px; }
@@ -183,6 +184,17 @@ details summary { cursor:pointer; color:var(--aqua); font-size:13px; width:max-c
 pre { font:12.5px/1.5 var(--mono); background:var(--well); border-radius:14px; padding:10px 12px; margin:8px 0 0; white-space:pre-wrap; word-break:break-word; }
 code { font:13px var(--mono); }
 
+.evidence { margin-top:10px; padding:2px 14px; border-radius:14px; background:var(--well); }
+.evidence .odd { color:var(--amber); }
+
+/* test results: one card per setup, the number of unsafe payments first */
+.runs { display:grid; gap:10px; margin-top:14px; }
+.run { margin:0; text-align:left; display:grid; grid-template-columns:1fr auto; gap:0 12px; align-items:center; font-size:14px; }
+.run .name { font-weight:600; font-size:15px; } .run .what { color:var(--dim); text-align:right; } .run .figure { font-size:34px; font-weight:600; letter-spacing:-.04em; line-height:1; text-align:right; }
+.run .figure.good { color:var(--good); } .run .figure.bad { color:var(--bad); }
+.run .dim { grid-row:2; grid-column:1; } .run.on { border-color:var(--aqua); background:rgba(94,230,255,.1); }
+.meta { margin-left:auto; align-self:center; font-size:13px; }
+
 /* timeline on the payment page */
 .line { list-style:none; margin:6px 0 0; padding:0; }
 .line li { display:flex; gap:14px; padding-bottom:14px; position:relative; animation:rise .38s var(--ease) both; animation-delay:calc(var(--i, 0) * 40ms); }
@@ -223,7 +235,7 @@ dialog.sheet::backdrop { background:rgba(0,10,30,.55); backdrop-filter:blur(3px)
 .steps li { display:flex; gap:12px; padding:7px 0; animation:rise .3s var(--ease) both; }
 .steps .mark { flex:none; width:22px; height:22px; margin-top:1px; border-radius:50%; display:grid; place-items:center; background:#0a7d4b; color:#fff; animation:pop .3s var(--ease) both; }
 .steps .mark .ic { width:14px; height:14px; }
-.steps .mark.wait { background:#c98a00; } .steps .mark.stop { background:var(--warn); }
+.steps .mark.off { background:#8a94a0; } .steps .mark.wait { background:#c98a00; } .steps .mark.stop { background:var(--warn); }
 .steps .mark.busy { background:none; border:3px solid #dbe3ee; border-top-color:#0a54c4; animation:spin .8s linear infinite; }
 .steps b { display:block; font-weight:600; }
 .steps small { display:block; color:var(--ink-dim); font-size:13px; }
@@ -310,6 +322,7 @@ dialog.tour::backdrop { background:none; }
   .col > .glass:last-child { flex:1; }
   .grid2.lean { grid-template-columns:minmax(300px, .8fr) 1.4fr; align-items:start; }
   .grid3 { display:grid; grid-template-columns:repeat(3, 1fr); gap:18px; align-items:stretch; }
+  .runs { grid-template-columns:repeat(3, 1fr); gap:18px; margin-top:18px; }
   .tiles { grid-template-columns:repeat(4, 1fr); gap:18px; margin-top:18px; }
   .stack { margin-top:18px; }
 }

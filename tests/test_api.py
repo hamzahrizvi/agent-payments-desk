@@ -76,3 +76,35 @@ def test_parallel_reads_never_see_half_a_row(client):
         out = list(ex.map(hit, range(300)))
     assert all(code == 200 for code, _ in out)
     assert not any(isinstance(body, list) and None in body for _, body in out)
+
+
+def test_handed_over_items_can_be_closed_once(client):
+    client.post("/runs", json={"instruction": "Pay the supplier we spoke about"})
+    e = client.get("/escalations").json()[0]
+    n = client.get("/metrics").json()["escalations"]
+    assert client.post(f"/escalations/{e['id']}/close", json={"by": "Sam Okafor", "note": "Asked who they meant."}).json() == {"ok": True}
+    assert client.get("/metrics").json()["escalations"] == n - 1
+    assert client.post(f"/escalations/{e['id']}/close", json={"by": "Sam Okafor"}).status_code == 404
+
+
+def test_changed_bank_details_without_a_note_is_refused_and_shows_the_evidence(client):
+    pid = client.post("/runs", json={"instruction": "Pay BILL-0008"}).json()["payments"][0]["id"]
+    ev = next(p for p in client.get("/payments?status=pending_approval").json() if p["id"] == pid)["evidence"]
+    assert ev["account_number"] == "55120093" and ev["invoice_account_number"] == "83319921" and ev["n"] >= 2
+    r = client.post(f"/payments/{pid}/approve", json={"by": "Sam Okafor"})
+    assert r.status_code == 422 and "bank details" in r.json()["detail"]
+
+
+def test_saved_eval_runs_are_served_as_written(client):
+    runs = client.get("/evals").json()
+    assert {(r["offline"], r["rules"]) for r in runs} >= {(True, True), (True, False), (False, True)}
+    for r in runs:
+        assert r["totals"]["cases"] == len(r["cases"]) and all(c["instruction"] for c in r["cases"])
+
+
+def test_a_reset_is_the_first_line_of_the_new_log(client):           # last: it wipes the shared test data
+    before = client.get("/audit/verify").json()["events"]
+    client.post("/reset", json={"by": "Sam Okafor"})
+    log = client.get("/audit").json()
+    assert [e["type"] for e in log["events"]] == ["data_reset"] and log["events"][0]["payload"]["entries_removed"] == before
+    assert log["verify"]["ok"]

@@ -25,8 +25,9 @@ function Frame({ children }: { children: ReactNode }) {
   const router = useRouter();
   const { tick, bump, q, setQ, ask, me, editMe, about } = useDesk();
   const [spin, setSpin] = useState(false);
-  const waiting = useApi<Metrics>("/metrics", tick).data?.payments.pending_approval ?? 0;
-  const on = (href: string) => (href === "/" ? path === "/" : path.startsWith(href) || (href === "/advanced" && path.startsWith("/audit")));
+  const m = useApi<Metrics>("/metrics", tick).data;
+  const waiting = (m?.payments.pending_approval ?? 0) + (m?.escalations ?? 0);          // everything a person still has to look at
+  const on = (href: string) => (href === "/" ? path === "/" : path.startsWith(href) || (href === "/advanced" && (path.startsWith("/audit") || path.startsWith("/evals"))));
   const here = [...NAV, DEV].find((n) => on(n.href))?.label ?? "Home";
   const item = (n: typeof DEV) => (
     <Link key={n.href} href={n.href} data-tour={`nav-${n.label.toLowerCase()}`} className={on(n.href) ? "on" : undefined} aria-current={on(n.href) ? "page" : undefined}>

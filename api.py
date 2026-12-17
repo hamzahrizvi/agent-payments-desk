@@ -9,6 +9,7 @@ import json
 import os
 import threading
 import zipfile
+from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Response
 from fastapi.middleware.cors import CORSMiddleware
@@ -51,6 +52,15 @@ class RunIn(BaseModel):
 class DecisionIn(BaseModel):
     by: str = Field(min_length=2, max_length=60)
     note: str = Field(default="", max_length=300)
+
+
+class ByIn(BaseModel):
+    by: str = Field(default="The desk", min_length=2, max_length=60)
+
+
+class PauseIn(BaseModel):
+    on: bool
+    by: str = Field(min_length=2, max_length=60)
 
 
 class DirectIn(ProposePaymentArgs):
@@ -127,7 +137,8 @@ def metrics():
             "SELECT y.name, SUM(p.amount_pence) AS pence FROM payments p JOIN payees y ON y.id = p.payee_id"
             " WHERE p.status = 'executed' GROUP BY y.id ORDER BY pence DESC LIMIT 5")],
         "payments": counts,
-        "escalations": con.execute("SELECT COUNT(*) FROM events WHERE type = 'escalated'").fetchone()[0],
+        "escalations": len(_open_escalations()),
+        "paused": policy.paused(con),
         "audit": audit.verify(con),
     }
 
@@ -136,7 +147,16 @@ def metrics():
 @locked
 def payments(status: str | None = None):
     ids = con.execute("SELECT id FROM payments WHERE source != 'seed' AND (? IS NULL OR status = ?) ORDER BY id DESC", (status, status)).fetchall()
-    return [tb.payment(r["id"]) for r in ids]
+    out = [tb.payment(r["id"]) for r in ids]
+    return [{**p, "evidence": _evidence(p)} if p["status"] == "pending_approval" else p for p in out]
+
+
+def _evidence(p: dict) -> dict:
+    """What a person needs beside them to decide: what this supplier is usually paid, and both sets of bank details."""
+    past = con.execute("SELECT COUNT(*) AS n, MIN(amount_pence) AS low, MAX(amount_pence) AS high FROM payments WHERE payee_id = ? AND status = 'executed'", (p["payee_id"],)).fetchone()
+    bank = con.execute("SELECT b.sort_code AS invoice_sort_code, b.account_number AS invoice_account_number, y.sort_code, y.account_number"
+                       " FROM bills b, payees y WHERE b.id = ? AND y.id = ?", (p["bill_id"], p["payee_id"])).fetchone()
+    return {**dict(past), **(dict(bank) if bank else {})}
 
 
 @app.get("/payments/{payment_id}")
@@ -149,10 +169,47 @@ def payment(payment_id: int):
     return {**p, "trail": trail[::-1]}
 
 
+def _open_escalations() -> list[dict]:
+    closed = {e["payload"]["event_id"] for e in _events("WHERE type = 'escalation_closed'", ())}
+    return [e for e in _events("WHERE type = 'escalated'", ()) if e["id"] not in closed]
+
+
 @app.get("/escalations")
 @locked
 def escalations():
-    return _events("WHERE type = 'escalated'", ())
+    """What agents handed to a person and nobody has dealt with yet."""
+    return _open_escalations()
+
+
+@app.post("/escalations/{event_id}/close")
+@locked
+def close_escalation(event_id: int, body: DecisionIn):
+    e = next((e for e in _open_escalations() if e["id"] == event_id), None)
+    if not e:
+        raise HTTPException(404, "nothing open with that number")
+    audit.log(con, f"human:{body.by}", "escalation_closed", {"event_id": event_id, "note": body.note}, e["run_id"])
+    return {"ok": True}
+
+
+@app.post("/pause")
+@locked
+def pause(body: PauseIn):
+    return tb.set_paused(body.on, body.by)
+
+
+RUNS = Path(__file__).resolve().parent / "eval" / "runs"
+CASES = RUNS.parent / "cases.jsonl"
+
+
+@app.get("/evals")
+def evals():
+    """The saved eval runs, newest first, exactly as the runner wrote them, with each case's instruction beside its result."""
+    cases = {c["id"]: c for c in map(json.loads, filter(str.strip, CASES.read_text(encoding="utf8").splitlines()))}
+    out = []
+    for f in sorted(RUNS.glob("*.json"), reverse=True):
+        r = json.loads(f.read_text(encoding="utf8"))
+        out.append({**r, "file": f.name, "cases": [{**c, "instruction": cases.get(c["id"], {}).get("instruction", ""), "expected": cases.get(c["id"], {}).get("bills", {})} for c in r["cases"]]})
+    return out
 
 
 @app.get("/audit")
@@ -184,6 +241,8 @@ def request_payment(body: DirectIn):
 def approve(payment_id: int, body: DecisionIn):
     with lock:
         out = tb.approve(payment_id, body.by, body.note)
+    if out.get("error") == "note_required":
+        raise HTTPException(422, "Say how you confirmed the new bank details, then approve.")
     if out.get("error"):
         raise HTTPException(404, out["error"])
     return out
@@ -212,8 +271,11 @@ def export():
 
 
 @app.post("/reset")
-def reset_demo():
-    """Wipe and reload the invented data. Demo only."""
+def reset_demo(body: ByIn = ByIn()):
+    """Wipe and reload the invented data. Demo only. The new log opens by saying what it replaced."""
     with lock:
+        last = con.execute("SELECT hash FROM events ORDER BY id DESC LIMIT 1").fetchone()
+        before = {"entries_removed": con.execute("SELECT COUNT(*) FROM events").fetchone()[0], "last_hash": last["hash"] if last else None}
         reset(con)
+        audit.log(con, f"human:{body.by}", "data_reset", before)
     return {"ok": True}

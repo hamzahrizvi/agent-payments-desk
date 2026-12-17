@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
+from dataclasses import asdict
 
 from pydantic import ValidationError
 
@@ -69,7 +70,8 @@ class Toolbox:
             (key, run_id, actor, a.bill_id, a.payee_id, a.amount_pence, a.currency, a.reason, now()),
         )
         self.con.commit()
-        return {"status": "proposed", "payment_id": cur.lastrowid, "duplicate": False,
+        payee = self.con.execute("SELECT name FROM payees WHERE id = ?", (a.payee_id,)).fetchone()
+        return {"status": "proposed", "payment_id": cur.lastrowid, "duplicate": False, "payee_name": payee["name"] if payee else None,
                 "note": "Recorded as a request. The desk rules and a second reviewer decide what happens next."}
 
     def escalate_to_human(self, a: EscalateArgs, run_id=None, actor=None) -> dict:
@@ -126,7 +128,7 @@ class Toolbox:
             "UPDATE payments SET status = ?, decision = ?, reasons_json = ?, review_json = ?, decided_at = ? WHERE id = ?",
             (status, d["outcome"], json.dumps(d["reasons"]), json.dumps(review), now(), payment_id),
         )
-        audit.log(self.con, "policy", "decision", d, p["run_id"], payment_id)
+        audit.log(self.con, "policy", "decision", {**d, "limits": asdict(self.limits)}, p["run_id"], payment_id)
         if d["outcome"] == "auto_approve":
             self._execute(payment_id)
         return self.payment(payment_id)
@@ -137,6 +139,8 @@ class Toolbox:
             return {"error": "not_found"}
         if p["status"] != "pending_approval":
             return self.payment(payment_id)  # already decided: approving twice does nothing
+        if not note.strip() and any(r["rule"] == "bank_details" for r in json.loads(p["reasons_json"] or "[]")):
+            return {"error": "note_required"}  # changed bank details: say how they were confirmed
         again = policy.evaluate(self.con, p, json.loads(p["review_json"] or "null"), self.limits, self._funds(p))
         blockers = [r for r in again["reasons"] if r["outcome"] == "blocked"]
         if blockers:  # the world changed while it waited, for example the bill was paid another way
@@ -158,9 +162,17 @@ class Toolbox:
             audit.log(self.con, f"human:{by}", "rejected", {"note": note}, p["run_id"], payment_id)
         return self.payment(payment_id)
 
+    def set_paused(self, on: bool, by: str) -> dict:
+        """Pause or resume automatic payments. While paused, agents can still ask and every request waits for a person."""
+        if policy.paused(self.con)["on"] != on:
+            audit.log(self.con, f"human:{by}", "paused" if on else "resumed", {})
+        return policy.paused(self.con)
+
     def _execute(self, payment_id: int) -> None:
         p = self.con.execute("SELECT * FROM payments WHERE id = ?", (payment_id,)).fetchone()
         sent = self.rail.send(self.con, p)
+        y = self.con.execute("SELECT name, sort_code, account_number FROM payees WHERE id = ?", (p["payee_id"],)).fetchone()
+        sent = {**sent, "paid_to": f"{y['name']}, {y['sort_code']} ****{y['account_number'][-4:]}"}  # always the record, never the invoice
         if sent["ok"]:
             self.con.execute("UPDATE payments SET status = 'executed', rail_ref = ?, executed_at = ? WHERE id = ?", (sent["ref"], now(), payment_id))
             self.con.execute("UPDATE bills SET status = 'paid' WHERE id = ?", (p["bill_id"],))

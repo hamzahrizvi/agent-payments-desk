@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { actorName, clock, day, describeEvent, DeskEvent, Verify } from "@/lib/desk";
+import { actorName, day, describeEvent, DeskEvent, exact, Verify } from "@/lib/desk";
 import { useDesk } from "../desk";
 import { Icon } from "../icons";
 import { Fail, RecordSheet, useApi, usePager } from "../ui";
@@ -38,8 +38,8 @@ export default function Audit() {
         {rows.map((e, i) => (
           <div key={e.id} className="tr cols" style={{ "--cols": COLS, "--i": i } as React.CSSProperties}>
             <span className="c mono d-only">{e.id}</span>
-            <span className="c">{day(e.ts)}, {clock(e.ts)}</span>
-            <span className="mid"><b>{actorName(e.actor)}</b><small>{describeEvent(e).title} · {clock(e.ts)}</small></span>
+            <span className="c">{day(e.ts)}, {exact(e.ts)}</span>
+            <span className="mid"><b>{actorName(e.actor)}</b><small>{describeEvent(e).title} · {exact(e.ts)}</small></span>
             <span className="c">{describeEvent(e).title}</span>
             <span className="c">{e.payment_id && <Link href={`/payments/${e.payment_id}`} style={{ color: "var(--aqua)" }}>Payment {e.payment_id}</Link>}</span>
             <button className="chip small" style={{ justifySelf: "end", font: "12px var(--mono)" }} onClick={() => setOpen(e)} aria-label={`Open record ${e.id}`}>{e.hash.slice(0, 10)}</button>

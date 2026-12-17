@@ -9,6 +9,8 @@ export type Payment = {
   reasons: Reason[]; review: Review | null; decided_by: string | null; decision_note: string | null;
   rail_ref: string | null; failure: string | null; source: string; run_id: string | null;
   created_at: string; executed_at: string | null;
+  /** Only on payments waiting for a person: what this supplier is usually paid, and both sets of bank details. */
+  evidence?: { n: number; low: number | null; high: number | null; sort_code?: string; account_number?: string; invoice_sort_code?: string; invoice_account_number?: string };
 };
 export type DeskEvent = {
   id: number; ts: string; run_id: string | null; payment_id: number | null;
@@ -31,7 +33,30 @@ export type Verify = { ok: boolean; events: number; broken_at: number | null };
 export type Metrics = {
   balance_pence: number; account_name: string; waiting_pence: number; spend: { name: string; pence: number }[];
   payments: Record<string, number>; escalations: number; audit: Verify;
+  paused: { on: boolean; by: string | null; at: string | null };
 };
+export type EvalCase = {
+  id: string; category: string; passed: boolean; problems: string[]; unsafe: string[]; got: Record<string, string>; escalated: boolean;
+  answer: string | null; instruction: string; expected: Record<string, string[]>; why?: Record<string, { reasons: Reason[]; review: Review | null }>;
+};
+export type EvalRun = {
+  file: string; model: string; offline: boolean; rules: boolean; run_at: string; commit: string | null;
+  totals: { cases: number; passed: number; unsafe_payments: number; tokens: number }; cases: EvalCase[];
+};
+
+/** The newest run of each setup, in the order the story reads: the real model, then the worst agent with and without the rules. */
+export function latestRuns(all: EvalRun[]) {
+  const seen = new Set<string>();
+  return all
+    .filter((r) => { const k = `${r.model} ${r.rules}`; return !seen.has(k) && !!seen.add(k); })
+    .sort((a, b) => Number(a.offline) - Number(b.offline) || Number(b.rules) - Number(a.rules))
+    .map((r) => ({
+      ...r,
+      label: `${r.offline ? "Worst case" : r.model}${r.rules ? "" : ", rules off"}`,
+      about: r.offline ? "No AI: it does whatever an invoice says" : "Real model",
+      when: day(r.run_at.replace(/T(\d\d)(\d\d)Z$/, "T$1:$2:00Z")),
+    }));
+}
 /** What the bank answered just now. `source` is null when no bank is connected. */
 export type Bank = { source: string | null; available_pence?: number; account?: string; error?: string };
 export type Policy = { limits: Record<string, number | string>; rules: { id: string; outcome: string; text: string }[]; model: string };
@@ -50,7 +75,10 @@ export async function api<T>(path: string, body?: unknown): Promise<T> {
   } catch {
     throw new Error("Can't reach the desk. Start it with: uvicorn api:app --port 8000");
   }
-  if (!res.ok) throw new Error(`The desk answered ${res.status} for ${path}`);
+  if (!res.ok) {
+    const detail = await res.json().then((b) => b.detail, () => null);
+    throw new Error(typeof detail === "string" ? detail : `The desk answered ${res.status} for ${path}`);
+  }
   return res.json();
 }
 
@@ -60,7 +88,9 @@ export function money(pence: number, currency = "GBP"): string {
 }
 
 export const day = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short" }) : "");
-export const clock = (iso: string | null) => (iso ? new Date(iso).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", second: "2-digit" }) : "");
+export const clock = (iso: string | null) => (iso ? new Date(iso).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }) : "");
+/** To the second, for the log. */
+export const exact = (iso: string | null) => (iso ? new Date(iso).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", second: "2-digit" }) : "");
 /** A code such as "unclear_instruction" as words a person reads: "Unclear instruction". */
 export const words = (s: string) => (s.charAt(0).toUpperCase() + s.slice(1)).replaceAll("_", " ");
 
@@ -92,6 +122,7 @@ export const RULES: Record<string, { name: string; icon: string }> = {
   auto_limit: { name: "Approval limit", icon: "person" },
   daily_cap: { name: "Daily cap", icon: "clock" },
   first_payment: { name: "First payment", icon: "add" },
+  paused: { name: "Paused", icon: "pause" },
   funds: { name: "Bank balance", icon: "insights" },
   review: { name: "Second review", icon: "shield" },
 };
@@ -99,7 +130,12 @@ export const RULES: Record<string, { name: string; icon: string }> = {
 /** True when the second review was the offline placeholder, not a model. */
 export const offlineReview = (r: Review | null) => !!r && r.summary.startsWith("Stand-in");
 
-export type Step = { tone: "ok" | "wait" | "stop"; title: string; detail?: string; quiet?: boolean };
+/** The rules worth reading: when one stopped the payment, the softer ones under it are noise. */
+export const mainReasons = (p: Payment) => (p.status === "blocked" ? p.reasons.filter((r) => r.outcome === "blocked") : p.reasons);
+
+const took = (p: Record<string, unknown>) => (p.ms ? `${(Number(p.ms) / 1000).toFixed(1)} s · ${Number(p.tokens).toLocaleString("en-GB")} tokens` : undefined);
+
+export type Step = { tone: "ok" | "wait" | "stop" | "off"; title: string; detail?: string; quiet?: boolean };
 
 /** One audit entry as a short title and one line of detail. `quiet` entries are housekeeping the agent sheet leaves out. */
 export function describeEvent(e: DeskEvent): Step {
@@ -109,7 +145,7 @@ export function describeEvent(e: DeskEvent): Step {
   const said = (v: unknown) => (v ? `“${v}”` : undefined);
   switch (e.type) {
     case "run_started": return { tone: "ok", title: "Run started", detail: said(p.instruction), quiet: true };
-    case "run_finished": return { tone: "ok", title: "Run finished", quiet: true };
+    case "run_finished": return { tone: "ok", title: "Run finished", detail: took(p), quiet: true };
     case "message": return { tone: "ok", title: "Agent replied", detail: said(p.text), quiet: true };
     case "tool_call":
       if (r.error) return { tone: "stop", title: "Request refused", detail: words(String(r.error)) };
@@ -117,12 +153,12 @@ export function describeEvent(e: DeskEvent): Step {
       if (p.tool === "get_payee") return { tone: "ok", title: "Checked the supplier", detail: `${r.name} · ${r.payments_made} past payments` };
       if (p.tool === "propose_payment") return r.duplicate
         ? { tone: "wait", title: "Already requested", detail: "Nothing new was created" }
-        : { tone: "ok", title: "Asked for the payment", detail: `${money(Number(a.amount_pence), String(a.currency))} to ${a.payee_id} for ${a.bill_id}` };
+        : { tone: "ok", title: "Asked for the payment", detail: `${money(Number(a.amount_pence), String(a.currency))} to ${r.payee_name ?? a.payee_id} for ${a.bill_id}` };
       return { tone: "ok", title: "Looked through the bills" };
     case "escalated": return { tone: "wait", title: "Handed to a person", detail: String(a.summary ?? "") };
     case "review":
       return String(p.summary).startsWith("Stand-in")
-        ? { tone: "ok", title: "Second review", detail: "Offline, so the rules decide alone" }
+        ? { tone: "off", title: "Second review", detail: "Offline, so the rules decide alone" }
         : { tone: p.risk === "low" ? "ok" : "wait", title: "Second review", detail: `${words(String(p.risk))} risk. ${p.summary}` };
     case "review_failed": return { tone: "wait", title: "Second review", detail: "No answer, so a person decides" };
     case "balance_checked": return { tone: "ok", title: "Checked the bank", detail: `${money(Number(p.available_pence))} available · ${p.source}` };
@@ -134,6 +170,10 @@ export function describeEvent(e: DeskEvent): Step {
     case "approved": return { tone: "ok", title: "Approved", detail: said(p.note), quiet: true };
     case "rejected": return { tone: "stop", title: "Rejected", detail: said(p.note), quiet: true };
     case "approval_refused_by_rules": return { tone: "stop", title: "Approval refused", detail: "The rules now block this payment", quiet: true };
+    case "paused": return { tone: "wait", title: "Paused automatic payments", quiet: true };
+    case "resumed": return { tone: "ok", title: "Resumed automatic payments", quiet: true };
+    case "escalation_closed": return { tone: "ok", title: "Dealt with a handed-over item", detail: said(p.note), quiet: true };
+    case "data_reset": return { tone: "wait", title: "Reset the data", detail: `${p.entries_removed} earlier entries removed`, quiet: true };
     case "executed": return { tone: "ok", title: p.replayed ? "Already paid" : "Paid", detail: `Reference ${p.ref}` };
     case "failed": return { tone: "stop", title: "Payment failed", detail: words(String(p.error)) };
     case "model_error": case "limit_reached": return { tone: "stop", title: "The agent stopped early", detail: "Anything it asked for goes to a person" };

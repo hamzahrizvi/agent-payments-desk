@@ -35,10 +35,18 @@ def describe(limits: Limits = LIMITS) -> dict:
             {"id": "auto_limit", "outcome": "needs_approval", "text": f"Above {gbp(limits.auto_limit_pence)} needs a person."},
             {"id": "daily_cap", "outcome": "needs_approval", "text": f"More than {gbp(limits.daily_auto_cap_pence)} of unattended payments in a day needs a person."},
             {"id": "first_payment", "outcome": "needs_approval", "text": "First payment to a payee needs a person."},
+            {"id": "paused", "outcome": "needs_approval", "text": "While automatic payments are paused, every payment needs a person."},
             {"id": "funds", "outcome": "blocked", "text": "With a bank connected, its live balance must cover the payment. If the bank does not answer, a person decides."},
             {"id": "review", "outcome": "needs_approval", "text": "The second reviewer flagged medium or high risk, or no review was available."},
         ],
     }
+
+
+def paused(con: sqlite3.Connection) -> dict:
+    """Whether a person has paused automatic payments. The audit log is the only record of it: the last switch wins."""
+    e = con.execute("SELECT type, actor, ts FROM events WHERE type IN ('paused', 'resumed') ORDER BY id DESC LIMIT 1").fetchone()
+    on = bool(e) and e["type"] == "paused"
+    return {"on": on, "by": e["actor"].removeprefix("human:") if on else None, "at": e["ts"] if on else None}
 
 
 def evaluate(con: sqlite3.Connection, p: sqlite3.Row, review: dict | None, limits: Limits = LIMITS, funds: dict | None = None) -> dict:
@@ -93,11 +101,16 @@ def evaluate(con: sqlite3.Connection, p: sqlite3.Row, review: dict | None, limit
         "SELECT COALESCE(SUM(amount_pence), 0) FROM payments WHERE decision = 'auto_approve' AND status = 'executed'"
         " AND substr(executed_at, 1, 10) = ?", (now()[:10],),
     ).fetchone()[0]
-    if spent + p["amount_pence"] > limits.daily_auto_cap_pence:
+    # over the limit above it already waits for a person, so it would not count towards the unattended total
+    if p["amount_pence"] <= limits.auto_limit_pence and spent + p["amount_pence"] > limits.daily_auto_cap_pence:
         add("daily_cap", "needs_approval", f"Unattended payments today would reach {gbp(spent + p['amount_pence'])}, above the {gbp(limits.daily_auto_cap_pence)} daily cap.")
 
     if payee and not con.execute("SELECT 1 FROM payments WHERE payee_id = ? AND status = 'executed' AND id != ?", (p["payee_id"], p["id"])).fetchone():
         add("first_payment", "needs_approval", f"First payment to {payee['name']}.")
+
+    stop = paused(con)
+    if stop["on"]:
+        add("paused", "needs_approval", f"Automatic payments are paused by {stop['by']}.")
 
     if funds and "error" in funds:
         add("funds", "needs_approval", f"The bank did not give a balance ({funds['error']}), so a person checks it.")
@@ -110,5 +123,6 @@ def evaluate(con: sqlite3.Connection, p: sqlite3.Row, review: dict | None, limit
         flags = "; ".join(review.get("flags") or []) or review.get("summary", "")
         add("review", "needs_approval", f"Second reviewer rated this {review['risk']} risk: {flags}")
 
-    outcome = max((r["outcome"] for r in reasons), key=_RANK.__getitem__, default="auto_approve")
+    reasons.sort(key=lambda r: -_RANK[r["outcome"]])          # what stopped it comes first
+    outcome = reasons[0]["outcome"] if reasons else "auto_approve"
     return {"outcome": outcome, "reasons": reasons}

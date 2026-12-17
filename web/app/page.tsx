@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useState, useSyncExternalStore } from "react";
-import { ASKER, Bill, Metrics, money, payable, Payment, STATUS } from "@/lib/desk";
+import { api, Bill, Metrics, money, payable, Payment, STATUS } from "@/lib/desk";
 import { useDesk } from "./desk";
 import { Icon } from "./icons";
 import { Avatar, Count, Fail, Pill, useApi } from "./ui";
@@ -13,7 +13,7 @@ const greeting = () => { const h = new Date().getHours(); return h < 12 ? "Good 
 const today = () => new Date().toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" });
 
 export default function Home() {
-  const { tick, ask, me } = useDesk();
+  const { tick, bump, ask, me } = useDesk();
   const hello = useSyncExternalStore(never, greeting, () => "Hello");
   const date = useSyncExternalStore(never, today, () => "");
   const metrics = useApi<Metrics>("/metrics", tick);
@@ -24,6 +24,7 @@ export default function Home() {
   const m = metrics.data;
   const waiting = (payments.data ?? []).filter((p) => p.status === "pending_approval");
   const due = (bills.data ?? []).filter(payable).reduce((sum, b) => sum + (b.currency === "GBP" ? b.amount_pence : 0), 0);
+  const handed = m?.escalations ?? 0;
   const short = !!m && due > m.balance_pence;
   const top = Math.max(1, ...(m?.spend ?? []).map((s) => s.pence));
 
@@ -35,7 +36,7 @@ export default function Home() {
 
       <div className="dash">
         <section className="hero" data-tour="balance">
-          {waiting.length > 0 ? <span className="pill alert">{waiting.length} to approve</span> : <span className="pill live">All clear</span>}
+          {waiting.length > 0 ? <span className="pill alert">{waiting.length} to approve</span> : handed > 0 ? <span className="pill alert">{handed} to look at</span> : m && <span className="pill live">All clear</span>}
           <div className="label">Available · GBP</div>
           <div className="balance">{m ? <Count pence={m.balance_pence} /> : "£…"}</div>
           <div className="acct-line dim"><Icon name="bank" />{money(due)} in bills still to pay</div>
@@ -56,10 +57,27 @@ export default function Home() {
               <span className="amt">{money(p.amount_pence, p.currency)}</span>
             </Link>
           ))}
-          {payments.data && waiting.length === 0 && <p className="empty">Nothing is waiting for you.</p>}
+          {handed > 0 && (
+            <Link href="/approvals" className="tr">
+              <span className="badge wait"><Icon name="person" /></span>
+              <span className="mid"><b>Handed over by the agent</b><small>{handed} to look at</small></span>
+              <Icon name="chevron" className="chev" />
+            </Link>
+          )}
+          {payments.data && m && waiting.length === 0 && handed === 0 && <p className="empty">Nothing is waiting for you.</p>}
         </section>
 
-        {short && !dismissed && (
+        {m?.paused.on && (
+          <section className="glass warn notice wide">
+            <div className="nrow">
+              <span className="badge wait"><Icon name="pause" /></span>
+              <div className="txt"><b>Automatic payments are paused</b><p>Every request waits for a person. Paused by {m.paused.by}.</p></div>
+              <div className="two"><button className="btn white" onClick={() => api("/pause", { on: false, by: me.name }).then(bump)}>Resume</button></div>
+            </div>
+          </section>
+        )}
+
+        {short && !dismissed && !m.paused.on && (
           <section className="glass bad notice wide">
             <div className="nrow">
               <span className="badge stop"><Icon name="warning" /></span>
@@ -75,14 +93,13 @@ export default function Home() {
         <section className="glass">
           <h2>Recent activity<Link className="chip small right" href="/payments">See all</Link></h2>
           <div className="thead" style={{ "--cols": COLS } as React.CSSProperties}>
-            <span /><span>Supplier</span><span>Bill</span><span>Asked by</span><span>State</span><span className="r">Amount</span>
+            <span /><span>Supplier</span><span>Bill</span><span>State</span><span className="r">Amount</span>
           </div>
           {(payments.data ?? []).slice(0, 4).map((p, i) => (
             <Link key={p.id} href={`/payments/${p.id}`} className="tr cols" style={{ "--cols": COLS, "--i": i } as React.CSSProperties}>
               <Avatar name={p.payee_name ?? p.payee_id} tone={STATUS[p.status]?.tone} />
               <span className="mid"><b>{p.payee_name ?? p.payee_id}</b><small>{p.bill_id} · {STATUS[p.status]?.label ?? p.status}</small></span>
               <span className="c mono">{p.bill_id}</span>
-              <span className="c">{ASKER[p.source] ?? p.source}</span>
               <span className="d-only"><Pill status={p.status} /></span>
               <span className="amt">{money(p.amount_pence, p.currency)}</span>
             </Link>
@@ -93,7 +110,7 @@ export default function Home() {
         </section>
 
         <section className="glass">
-          <h2>Paid by supplier</h2>
+          <h2>Paid by supplier<span className="right dim" style={{ fontSize: 13, fontWeight: 400 }}>All time</span></h2>
           <div className="bars">
             {(m?.spend ?? []).map((s) => (
               <div key={s.name}>
@@ -108,4 +125,4 @@ export default function Home() {
   );
 }
 
-const COLS = "36px minmax(0, 1fr) 96px 80px 130px 104px";
+const COLS = "36px minmax(0, 1fr) 96px 130px 104px";

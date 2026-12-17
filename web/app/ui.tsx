@@ -1,7 +1,7 @@
 "use client";
 
 import { ReactNode, useEffect, useRef, useState } from "react";
-import { actorName, api, clock, day, describeEvent, DeskEvent, money, offlineReview, Payment, STATUS } from "@/lib/desk";
+import { actorName, api, day, describeEvent, DeskEvent, exact, mainReasons, money, offlineReview, Payment, STATUS } from "@/lib/desk";
 import { Icon } from "./icons";
 
 /** Fetch a desk API path. It loads again whenever `tick` changes. Pass null to skip. */
@@ -77,9 +77,9 @@ export function Why({ p }: { p: Payment }) {
   return (
     <>
       {p.reasons.length > 0 && (
-        <ul className="why">{p.reasons.map((r, i) => <li key={i} className={r.outcome}>{r.text}</li>)}</ul>
+        <ul className="why">{mainReasons(p).map((r, i) => <li key={i} className={r.outcome}>{r.text}</li>)}</ul>
       )}
-      {p.review && (
+      {p.review && !mainReasons(p).some((r) => r.rule === "review") && (
         <p className="dim" style={{ margin: "8px 0 0", fontSize: 14 }}>
           Second review:{" "}
           {offlineReview(p.review)
@@ -112,7 +112,9 @@ export function RecordSheet({ e, onClose }: { e: DeskEvent; onClose: () => void 
     <Sheet title={`Record ${e.id}`} onClose={onClose}>
       <div className="kv"><span>Who</span><b>{actorName(e.actor)}</b></div>
       <div className="kv"><span>What</span><b>{describeEvent(e).title}</b></div>
-      <div className="kv"><span>When</span><b>{day(e.ts)}, {clock(e.ts)}</b></div>
+      <div className="kv"><span>When</span><b>{day(e.ts)}, {exact(e.ts)}</b></div>
+      {e.payload.ms !== undefined && <div className="kv"><span>Took</span><b>{(Number(e.payload.ms) / 1000).toFixed(1)} s · {Number(e.payload.tokens).toLocaleString("en-GB")} tokens</b></div>}
+      {typeof e.payload.prompt === "string" && <div className="kv"><span>Model and prompt</span><b>{String(e.payload.model)} · <code>{e.payload.prompt}</code></b></div>}
       <div className="kv"><span>Hash</span><b><code>{e.hash}</code></b></div>
       <pre>{JSON.stringify(e.payload, null, 1)}</pre>
     </Sheet>

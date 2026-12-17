@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useState } from "react";
-import { ACTOR_ICON, actorName, ASKER, clock, day, describeEvent, DeskEvent, money, Payment } from "@/lib/desk";
+import { ACTOR_ICON, actorName, ASKER, clock, day, describeEvent, DeskEvent, exact, money, Payment } from "@/lib/desk";
 import { useDesk } from "../../desk";
 import { Icon } from "../../icons";
 import { Fail, Pill, RecordSheet, useApi, Why } from "../../ui";
@@ -47,7 +47,7 @@ export default function Trail() {
                     <span className={`badge ${s.tone === "ok" ? "" : s.tone}`} data-tip={actorName(e.actor)}><Icon name={ACTOR_ICON[e.actor.split(":")[0]] ?? "clock"} /></span>
                     <div style={{ minWidth: 0, flex: 1 }}>
                       <b>{s.title}</b>
-                      <small>{[s.detail, actorName(e.actor), clock(e.ts)].filter(Boolean).join(" · ")}</small>
+                      <small>{[s.detail, actorName(e.actor), exact(e.ts)].filter(Boolean).join(" · ")}</small>
                     </div>
                     <button className="chip small" style={{ alignSelf: "center", font: "12px var(--mono)" }} onClick={() => setOpen(e)} aria-label={`Open record ${e.id}`}>#{e.id}</button>
                   </li>

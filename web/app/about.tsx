@@ -30,15 +30,17 @@ const TOURS: Tour[] = [
     { href: "/advanced", at: "rules", title: "What decides", text: "Plain code, not AI. Red stops a payment and amber sends it to a person." },
   ] },
   { name: "Approving a payment", icon: "check", about: "When a person steps in", stops: [
-    { href: "/", at: "nav-approvals", title: "Something needs you", text: "A number here means payments are waiting." },
-    { href: "/approvals", at: "approval", title: "Read the reasons", text: "Each line is a rule that wants a person to look before money moves." },
+    { href: "/", at: "nav-approvals", title: "Something needs you", text: "The number is how many things are waiting for a person." },
+    { href: "/approvals", at: "approval", title: "Read the reasons", text: "Each line is a rule that wants a person to look. Below it: the usual amount, and the account that will be paid." },
     { href: "/approvals", at: "decide", title: "Decide", text: "Add a note if you like, then approve or reject. The stop rules run again before anything is paid." },
     { href: "/approvals", at: "me", title: "Your name goes on it", text: "Every decision is recorded with who made it. Click to change the name." },
+    { href: "/advanced", at: "pause", title: "Stop everything", text: "Pause automatic payments and every request waits for a person, however small." },
   ] },
   { name: "The paper trail", icon: "shield", about: "Proof of what happened", stops: [
     { href: LATEST, at: "steps", title: "Every step is kept", text: "Who did what, and when. Press a # number to see the raw record." },
     { href: "/audit", at: "list", title: "One log for everything", text: "Agents, rules, people and the bank all write to the same log." },
     { href: "/audit", at: "chain", title: "Tamper check", text: "Each entry is locked to the one before it, so changing an old one shows up here." },
+    { href: "/evals", at: "runs", title: "Tested, misses included", text: "The same 32 cases against a real AI model, and against the worst agent possible with the rules on and off." },
     { href: "/advanced", at: "export", title: "Take it with you", text: "Export logs downloads the whole record as a zip." },
   ] },
 ];

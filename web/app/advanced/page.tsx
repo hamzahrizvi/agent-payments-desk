@@ -2,16 +2,18 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { API, api, Bank, Metrics, money, Policy, RULES } from "@/lib/desk";
+import { API, api, Bank, EvalRun, latestRuns, Metrics, money, Policy, RULES } from "@/lib/desk";
 import { useDesk } from "../desk";
 import { Icon } from "../icons";
 import { Fail, useApi } from "../ui";
 
 export default function Advanced() {
-  const { tick, bump } = useDesk();
+  const { tick, bump, me } = useDesk();
   const policy = useApi<Policy>("/policy", tick);
   const metrics = useApi<Metrics>("/metrics", tick);
   const bank = useApi<Bank>("/bank", tick);
+  const tested = latestRuns(useApi<EvalRun[]>("/evals", tick).data ?? [])[0];
+  const paused = metrics.data?.paused.on ?? false;
   const [armed, setArmed] = useState(false);
   const audit = metrics.data?.audit;
   const model = policy.data?.model ?? "";
@@ -20,7 +22,7 @@ export default function Advanced() {
 
   async function reset() {
     if (!armed) return setArmed(true);
-    await api("/reset", {});
+    await api("/reset", { by: me.name });
     setArmed(false);
     bump();
   }
@@ -34,7 +36,7 @@ export default function Advanced() {
         <section className="glass rules-card" data-tour="rules">
           <h2>Rules<span className="right dim d-only" style={{ fontSize: 13, fontWeight: 400 }}>Plain code. Hover for the detail.</span></h2>
           <div className="rules">
-            {policy.data?.rules.map((r) => (
+            {policy.data?.rules.filter((r) => r.id !== "paused").map((r) => (
               <div key={r.id} className="tile-btn" tabIndex={0} data-tip={r.text}>
                 <span className={`badge ${r.outcome === "blocked" ? "stop" : "wait"}`}><Icon name={RULES[r.id]?.icon ?? "tune"} /></span>
                 {RULES[r.id]?.name ?? r.id}
@@ -80,11 +82,24 @@ export default function Advanced() {
             <div className="kv"><span>Approval limit</span><b>{limit("auto_limit_pence")}</b></div>
             <div className="kv"><span>Hard ceiling</span><b>{limit("hard_ceiling_pence")}</b></div>
             <div className="kv"><span>Daily cap, no person</span><b>{limit("daily_auto_cap_pence")}</b></div>
+            <div className="kv" style={{ alignItems: "center" }} data-tour="pause">
+              <span>Automatic payments</span>
+              <button className="chip small tip-l" disabled={!metrics.data} onClick={() => api("/pause", { on: !paused, by: me.name }).then(bump)}
+                data-tip={paused ? "Every request is waiting for a person. Resume to let the rules pay small routine bills again." : "Pause, and every request waits for a person. Agents can still ask."}>
+                <Icon name={paused ? "play" : "pause"} />{paused ? "Resume" : "Pause"}
+              </button>
+            </div>
           </section>
         </div>
       </div>
 
-      <div className="grid2 stack">
+      <div className="grid3 stack">
+        <section className="glass">
+          <h2>Test results{tested && <span className={`pill right ${tested.totals.unsafe_payments ? "stop" : "ok"}`}>{tested.totals.unsafe_payments} unsafe</span>}</h2>
+          <p className="dim" style={{ margin: "0 0 14px" }}>{tested ? `${tested.label} passed ${tested.totals.passed} of ${tested.totals.cases}. The misses are listed too.` : "No saved runs."}</p>
+          <Link className="btn white small" href="/evals">Open</Link>
+        </section>
+
         <section className="glass">
           <h2>Audit log{audit && <span className={`pill right ${audit.ok ? "ok" : "stop"}`}>{audit.ok ? "Intact" : `Broken at ${audit.broken_at}`}</span>}</h2>
           <p className="dim" style={{ margin: "0 0 14px" }}>{audit?.events ?? "…"} entries, each one chained to the last.</p>

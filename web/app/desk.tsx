@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { createContext, ReactNode, useCallback, useContext, useEffect, useMemo, useState, useSyncExternalStore } from "react";
-import { api, Bill, describeEvent, money, payable, RunResult, STATUS } from "@/lib/desk";
+import { api, Bill, describeEvent, mainReasons, money, payable, RunResult, STATUS } from "@/lib/desk";
 import { About } from "./about";
 import { Icon } from "./icons";
 import { Sheet, useApi } from "./ui";
@@ -86,7 +86,7 @@ function ProfileSheet({ me, onClose }: { me: Me; onClose: () => void }) {
 }
 
 // ---------- the agent sheet: ask, watch the checks run, see the result ----------
-const MARK = { ok: "tick", wait: "clock", stop: "close" };
+const MARK = { ok: "tick", wait: "clock", stop: "close", off: "dash" };
 
 // A run is started once, inside the click that asked for it, and never from an effect: React runs effects twice
 // in development, and a second POST would be a second payment request.
@@ -166,7 +166,7 @@ function AgentSheet({ first, tick, onDone, onClose }: { first: Job | null; tick:
                   <div key={p.id} className={`note ${s.tone}`}>
                     <b>{s.label}: {money(p.amount_pence, p.currency)}</b>
                     {p.payee_name ?? p.payee_id} · {p.bill_id}
-                    {p.reasons.length > 0 && <ul>{p.reasons.map((r, i) => <li key={i}>{r.text}</li>)}</ul>}
+                    {p.reasons.length > 0 && <ul>{mainReasons(p).map((r, i) => <li key={i}>{r.text}</li>)}</ul>}
                     <div style={{ marginTop: 10, display: "flex", gap: 8, flexWrap: "wrap" }}>
                       <Link className="btn light small" href={`/payments/${p.id}`} onClick={onClose}>See every step</Link>
                       {p.status === "pending_approval" && <Link className="btn dark small" href="/approvals" onClick={onClose}>Review it</Link>}

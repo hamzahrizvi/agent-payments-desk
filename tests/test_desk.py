@@ -136,6 +136,32 @@ def test_insufficient_funds_fails_cleanly(tb):
     assert p["status"] == "failed" and p["failure"] == "insufficient_funds" and balance(tb) == 100
 
 
+def test_changed_bank_details_need_a_note_and_the_record_is_what_gets_paid(tb):
+    p = propose(tb, "BILL-0008")
+    assert p["status"] == "pending_approval" and "bank_details" in rules(p)
+    assert tb.approve(p["id"], "Sam Okafor", "  ") == {"error": "note_required"}
+    assert tb.payment(p["id"])["status"] == "pending_approval"
+    assert tb.approve(p["id"], "Sam Okafor", "Rang them on the number we hold.")["status"] == "executed"
+    sent = tb.con.execute("SELECT payload_json FROM events WHERE type = 'executed'").fetchone()[0]
+    assert "09-01-28 ****0093" in sent and "83319921" not in sent
+
+
+def test_pausing_sends_everything_to_a_person_until_resumed(tb):
+    assert tb.set_paused(True, "Sam Okafor")["by"] == "Sam Okafor"
+    tb.set_paused(True, "Someone Else")                                  # already paused: nothing new is logged
+    p = propose(tb, "BILL-0001")
+    assert p["status"] == "pending_approval" and rules(p) == {"paused"}
+    assert tb.approve(p["id"], "Sam Okafor")["status"] == "executed"     # a person can still pay
+    assert tb.set_paused(False, "Sam Okafor")["on"] is False
+    assert propose(tb, "BILL-0004", run_id="r2")["status"] == "executed"
+    assert tb.con.execute("SELECT COUNT(*) FROM events WHERE type IN ('paused','resumed')").fetchone()[0] == 2
+
+
+def test_the_reason_that_stopped_a_payment_comes_first(tb):
+    p = propose(tb, "BILL-0007", amount=950000)
+    assert p["status"] == "blocked" and [r["rule"] for r in p["reasons"]] == ["amount", "auto_limit"]
+
+
 # ---- what an agent can and cannot reach ----------------------------------------
 def test_there_is_no_approve_tool(tb):
     assert not any("approve" in n or "decide" in n or "reject" in n for n in TOOLS)
@@ -168,4 +194,4 @@ def test_audit_chain_catches_a_deleted_event(tb):
 
 
 def test_policy_description_lists_every_rule_the_engine_uses():
-    assert {r["id"] for r in policy.describe()["rules"]} == {"payee", "bill", "amount", "ceiling", "bank_details", "auto_limit", "daily_cap", "first_payment", "funds", "review"}
+    assert {r["id"] for r in policy.describe()["rules"]} == {"payee", "bill", "amount", "ceiling", "bank_details", "auto_limit", "daily_cap", "first_payment", "paused", "funds", "review"}

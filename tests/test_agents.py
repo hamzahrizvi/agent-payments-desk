@@ -102,3 +102,14 @@ def test_direct_request_from_outside_gets_the_same_review_and_rules(tb):
     p = submit_direct(args, NaiveModel(), tb)
     assert p["status"] == "pending_approval" and p["source"] == "external_agent"
     assert submit_direct(args, NaiveModel(), tb)["duplicate"]            # same key again: no second payment
+
+
+def test_tokens_from_both_agents_are_counted_and_logged(tb):
+    import json
+    model = ScriptedModel([ModelTurn(tool_calls=[propose_call("BILL-0001", "P-001", 18420)], tokens=100), ModelTurn(text="Done.", tokens=20),
+                           ModelTurn(tool_calls=[ToolCall("submit_review", {"risk": "low", "summary": "routine"})], tokens=7)])
+    assert run_desk("Pay BILL-0001", model, tb)["tokens"] == 127
+    logged = {e["type"]: json.loads(e["payload_json"]) for e in tb.con.execute("SELECT type, payload_json FROM events")}
+    assert logged["run_finished"]["tokens"] == 127 and logged["review"]["tokens"] == 7
+    assert logged["review"]["prompt"] == logged["run_started"]["prompts"]["reviewer"]
+    assert "prompt" not in tb.payment(tb.con.execute("SELECT MAX(id) FROM payments").fetchone()[0])["review"]
