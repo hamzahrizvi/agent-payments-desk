@@ -32,7 +32,7 @@ const TOURS: Tour[] = [
   { name: "Approving a payment", icon: "check", about: "When a person steps in", stops: [
     { href: "/", at: "nav-approvals", title: "Something needs you", text: "The number is how many things are waiting for a person." },
     { href: "/approvals", at: "approval", title: "Read the reasons", text: "Each line is a rule that wants a person to look. Below it: the usual amount, and the account that will be paid." },
-    { href: "/approvals", at: "decide", title: "Decide", text: "Add a note if you like, then approve or reject. The stop rules run again before anything is paid." },
+    { href: "/approvals", at: "decide", title: "Decide", text: "Add a note, then approve or reject. New bank details always need one. The stop rules run again before anything is paid." },
     { href: "/approvals", at: "me", title: "Your name goes on it", text: "Every decision is recorded with who made it. Click to change the name." },
     { href: "/advanced", at: "pause", title: "Stop everything", text: "Pause automatic payments and every request waits for a person, however small." },
   ] },
@@ -101,7 +101,7 @@ function Walk({ tour, onClose }: { tour: Tour; onClose: () => void }) {
   useEffect(() => {
     next.current?.focus();
     const since = Date.now();
-    let found: Element | null = null, tall = 0;
+    let found: Element | null = null, tall = 0, page = 0;
     // ponytail: looks again every 100 ms. The page may still be loading, and its rows move as data arrives.
     const t = setInterval(() => {
       if (location.pathname !== stop.href || !card.current) return;
@@ -109,10 +109,11 @@ function Walk({ tour, onClose }: { tour: Tour; onClose: () => void }) {
       // Nothing to point at, for example no payment is waiting: light the page title and let the words do the work.
       const el = seen ?? (Date.now() - since > 1500 ? document.querySelector(".head") : null);
       if (!el) return;
-      const height = el.getBoundingClientRect().height;
-      if (el !== found || Math.abs(height - tall) > 40) {     // again once its data has arrived and it has grown
+      const height = el.getBoundingClientRect().height, whole = document.documentElement.scrollHeight;
+      if (el !== found || Math.abs(height - tall) > 40 || whole !== page) {     // again when data arrives and it, or the page above it, has grown
         found = el;
         tall = height;
+        page = whole;
         el.scrollIntoView({ block: height > innerHeight / 2 ? "start" : "center", inline: "nearest" });
       }
       const r = el.getBoundingClientRect(), vw = document.documentElement.clientWidth, vh = innerHeight;

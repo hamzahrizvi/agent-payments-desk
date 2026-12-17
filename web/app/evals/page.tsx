@@ -21,7 +21,7 @@ export default function Evals() {
   const [open, setOpen] = useState<EvalCase | null>(null);
   const run = runs.find((r) => r.file === picked) ?? runs[0];
   const attention = (run?.cases ?? []).filter((c) => !c.passed);
-  const { rows, pager, first } = usePager(show === "all" ? run?.cases ?? [] : attention, 6);
+  const { rows, pager, first } = usePager(show === "all" ? run?.cases ?? [] : attention, 7);
 
   return (
     <>
