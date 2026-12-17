@@ -30,7 +30,7 @@ export default function Bills() {
       <div className="head"><h1>Bills</h1></div>
       <div className="filters">
         {GROUPS.map(([id, label]) => (
-          <button key={id} className={`chip ${show === id ? "on" : ""}`} onClick={() => { setShow(id); first(); }}>
+          <button key={id} className={`chip ${show === id ? "on" : ""}`} aria-pressed={show === id} onClick={() => { setShow(id); first(); }}>
             {label} <b>{found.filter((b) => id === "all" || group(b) === id).length}</b>
           </button>
         ))}

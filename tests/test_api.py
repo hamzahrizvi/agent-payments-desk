@@ -102,9 +102,55 @@ def test_saved_eval_runs_are_served_as_written(client):
         assert r["totals"]["cases"] == len(r["cases"]) and all(c["instruction"] for c in r["cases"])
 
 
+def test_other_sites_and_blank_names_are_refused(client):
+    evil = {"origin": "https://evil.example"}
+    assert client.post("/reset", json={"by": "Sam Okafor"}, headers=evil).status_code == 403
+    assert client.get("/payments", headers={"host": "evil.example"}).status_code == 400
+    assert client.post("/reset").status_code == 422 and client.post("/pause", json={"on": True, "by": "   "}).status_code == 422
+    assert client.get("/health", headers={"origin": "http://localhost:3000"}).status_code == 200
+
+
+def test_a_payment_page_leaves_out_the_other_payments_of_the_same_request(client):
+    run = client.post("/runs", json={"instruction": "Pay BILL-0006 and BILL-0012"}).json()
+    paid = next(p for p in run["payments"] if p["bill_id"] == "BILL-0006")
+    trail = client.get(f"/payments/{paid['id']}").json()["trail"]
+    assert "BILL-0012" not in str([e["payload"].get("args") for e in trail]) and {e["payment_id"] for e in trail} == {paid["id"], None}
+
+
+def test_pausing_works_while_an_agent_is_thinking(client):
+    """The desk is unlocked while a model thinks, so a pause lands mid-run and the payment waits for a person."""
+    import threading
+
+    import api
+    thinking, carry_on, inner = threading.Event(), threading.Event(), api.model._inner
+
+    class Slow:
+        def next_turn(self, *args, **kwargs):
+            if kwargs.get("force_tool"):
+                thinking.set()
+                assert carry_on.wait(10)
+            return inner.next_turn(*args, **kwargs)
+
+    out, api.model._inner = {}, Slow()
+    try:
+        t = threading.Thread(target=lambda: out.update(client.post("/runs", json={"instruction": "Pay BILL-0003"}).json()))
+        t.start()
+        assert thinking.wait(10)
+        assert client.post("/pause", json={"on": True, "by": "Sam Okafor"}).json()["on"]        # would hang if the run held the lock
+        assert client.post("/reset", json={"by": "Sam Okafor"}).status_code == 409
+        carry_on.set()
+        t.join(10)
+    finally:
+        carry_on.set()
+        api.model._inner = inner
+    assert out["payments"][0]["status"] == "pending_approval"
+    assert client.get("/audit/verify").json()["ok"]
+
+
 def test_a_reset_is_the_first_line_of_the_new_log(client):           # last: it wipes the shared test data
     before = client.get("/audit/verify").json()["events"]
     client.post("/reset", json={"by": "Sam Okafor"})
     log = client.get("/audit").json()
-    assert [e["type"] for e in log["events"]] == ["data_reset"] and log["events"][0]["payload"]["entries_removed"] == before
+    assert [e["type"] for e in log["events"]] == ["paused", "data_reset"]         # still paused from the test above, so it stays paused
+    assert log["events"][1]["payload"]["entries_removed"] == before
     assert log["verify"]["ok"]

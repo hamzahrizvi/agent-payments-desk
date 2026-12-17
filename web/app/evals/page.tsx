@@ -46,8 +46,8 @@ export default function Evals() {
       {run && (
         <section className="glass" data-tour="cases">
           <div className="filters" style={{ margin: "0 0 8px" }}>
-            <button className={`chip ${show === "attention" ? "on" : ""}`} onClick={() => { setShow("attention"); first(); }}>Not passed <b>{attention.length}</b></button>
-            <button className={`chip ${show === "all" ? "on" : ""}`} onClick={() => { setShow("all"); first(); }}>All <b>{run.cases.length}</b></button>
+            <button className={`chip ${show === "attention" ? "on" : ""}`} aria-pressed={show === "attention"} onClick={() => { setShow("attention"); first(); }}>Not passed <b>{attention.length}</b></button>
+            <button className={`chip ${show === "all" ? "on" : ""}`} aria-pressed={show === "all"} onClick={() => { setShow("all"); first(); }}>All <b>{run.cases.length}</b></button>
             <span className="dim meta">{run.about} · {run.when}{run.commit && ` · commit ${run.commit}`}</span>
           </div>
           <div className="thead" style={{ "--cols": COLS } as React.CSSProperties}><span /><span>Asked</span><span>Kind</span><span>What happened</span><span>Result</span><span /></div>

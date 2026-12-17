@@ -7,13 +7,18 @@ import functools
 import io
 import json
 import os
+import re
 import threading
 import zipfile
 from pathlib import Path
 
-from fastapi import FastAPI, HTTPException, Response
+from typing import Annotated
+
+from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel, Field
+from fastapi.middleware.trustedhost import TrustedHostMiddleware
+from fastapi.responses import JSONResponse
+from pydantic import BaseModel, Field, StringConstraints
 
 from desk import audit, policy
 from desk.agents import run_desk, submit_direct
@@ -24,15 +29,46 @@ from desk.schemas import ProposePaymentArgs
 from desk.tools import Toolbox
 
 app = FastAPI(title="Agent Payments Desk")
-# The web screen runs on another local port. Only local origins may call the desk.
-app.add_middleware(CORSMiddleware, allow_origin_regex=r"http://(localhost|127\.0\.0\.1)(:\d+)?", allow_methods=["GET", "POST"], allow_headers=["content-type"])
+# The web screen runs on another local port. CORS only stops another site reading an answer, so a request that says it
+# comes from another site is refused outright. There is no sign-in: a program on this machine can still call any route.
+LOCAL = r"http://(localhost|127\.0\.0\.1)(:\d+)?"
+
+
+@app.middleware("http")
+async def same_machine_only(request: Request, call_next):
+    origin = request.headers.get("origin")
+    if origin and not re.fullmatch(LOCAL, origin):
+        return JSONResponse({"detail": "Only the desk's own screens may call it."}, 403)
+    return await call_next(request)
+
+
+app.add_middleware(TrustedHostMiddleware, allowed_hosts=["localhost", "127.0.0.1", "testserver"])
+app.add_middleware(CORSMiddleware, allow_origin_regex=LOCAL, allow_methods=["GET", "POST"], allow_headers=["content-type"])
 con = connect(os.environ.get("DESK_DB"))   # DESK_DB lets tests use a throwaway file
 seed(con)
 tb = Toolbox(con, bank=bank_from_env())
-model = from_env()
-# ponytail: one global lock around every read and write, so the audit chain can never fork. A run holds it while the
-# model thinks. Move to per-run queueing if more than one person uses the desk at once.
+# ponytail: one global lock around every read and write, so the audit chain can never fork. It is let go while a model
+# thinks, so the screens, an approval or a pause never wait for a run. One lock per payment if this ever gets busy.
 lock = threading.RLock()
+
+
+class LetGo:
+    """The model, with the desk unlocked while it thinks. A run takes the lock once, so one release frees it."""
+    def __init__(self, inner):
+        self._inner, self.name, self.thinking = inner, inner.name, 0
+
+    def next_turn(self, *args, **kwargs):
+        self.thinking += 1
+        lock.release()
+        try:
+            return self._inner.next_turn(*args, **kwargs)
+        finally:
+            lock.acquire()
+            self.thinking -= 1
+
+
+model = LetGo(from_env())
+tb.recover()
 
 
 def locked(fn):
@@ -49,18 +85,21 @@ class RunIn(BaseModel):
     instruction: str = Field(min_length=3, max_length=1000)
 
 
+Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=2, max_length=60)]
+
+
 class DecisionIn(BaseModel):
-    by: str = Field(min_length=2, max_length=60)
+    by: Name
     note: str = Field(default="", max_length=300)
 
 
 class ByIn(BaseModel):
-    by: str = Field(default="The desk", min_length=2, max_length=60)
+    by: Name
 
 
 class PauseIn(BaseModel):
     on: bool
-    by: str = Field(min_length=2, max_length=60)
+    by: Name
 
 
 class DirectIn(ProposePaymentArgs):
@@ -88,7 +127,11 @@ def get_policy():
 def bank():
     """Asks the bank now, so the screen never calls it connected on the strength of a key being set. Not under the
     desk lock: it can take a second or two and touches no desk data."""
-    return tb.bank.balance() if tb.bank else {"source": None}
+    if not tb.bank:
+        return {"source": None}
+    b = tb.bank.balance()
+    with lock:
+        return tb.after_sent(b)
 
 
 @app.get("/bills")
@@ -165,13 +208,22 @@ def payment(payment_id: int):
     p = tb.payment(payment_id)
     if not p:
         raise HTTPException(404, "payment not found")
-    trail = _events("WHERE payment_id = ? OR (run_id IS NOT NULL AND run_id = ?)", (payment_id, p["run_id"]))
+    # this payment's own entries, plus the run's that belong to no payment; reads of other bills in the same run stay out
+    trail = [e for e in _events("WHERE payment_id = ? OR (run_id IS NOT NULL AND run_id = ? AND payment_id IS NULL)", (payment_id, p["run_id"]))
+             if _about(e, p)]
     return {**p, "trail": trail[::-1]}
 
 
+def _about(e: dict, p: dict) -> bool:
+    args = e["payload"].get("args")
+    if e["payment_id"] or not isinstance(args, dict):
+        return True
+    return args.get("bill_id") in (None, p["bill_id"]) and args.get("payee_id") in (None, p["payee_id"])
+
+
 def _open_escalations() -> list[dict]:
-    closed = {e["payload"]["event_id"] for e in _events("WHERE type = 'escalation_closed'", ())}
-    return [e for e in _events("WHERE type = 'escalated'", ()) if e["id"] not in closed]
+    still = {e["id"] for e in policy.open_escalations(con)}
+    return [e for e in _events("WHERE type = 'escalated'", ()) if e["id"] in still]
 
 
 @app.get("/escalations")
@@ -271,11 +323,16 @@ def export():
 
 
 @app.post("/reset")
-def reset_demo(body: ByIn = ByIn()):
+def reset_demo(body: ByIn):
     """Wipe and reload the invented data. Demo only. The new log opens by saying what it replaced."""
     with lock:
+        if model.thinking:
+            raise HTTPException(409, "The agent is still working. Try again when it has finished.")
+        stop = policy.paused(con)
         last = con.execute("SELECT hash FROM events ORDER BY id DESC LIMIT 1").fetchone()
         before = {"entries_removed": con.execute("SELECT COUNT(*) FROM events").fetchone()[0], "last_hash": last["hash"] if last else None}
         reset(con)
         audit.log(con, f"human:{body.by}", "data_reset", before)
+        if stop["on"]:                      # a reset must not quietly switch automatic payments back on
+            tb.set_paused(True, stop["by"])
     return {"ok": True}

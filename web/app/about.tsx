@@ -40,7 +40,7 @@ const TOURS: Tour[] = [
     { href: LATEST, at: "steps", title: "Every step is kept", text: "Who did what, and when. Press a # number to see the raw record." },
     { href: "/audit", at: "list", title: "One log for everything", text: "Agents, rules, people and the bank all write to the same log." },
     { href: "/audit", at: "chain", title: "Tamper check", text: "Each entry is locked to the one before it, so changing an old one shows up here." },
-    { href: "/evals", at: "runs", title: "Tested, misses included", text: "The same 32 cases against a real AI model, and against the worst agent possible with the rules on and off." },
+    { href: "/evals", at: "runs", title: "Tested, misses included", text: "A real AI model, then an agent that obeys any invoice, with the rules on and off." },
     { href: "/advanced", at: "export", title: "Take it with you", text: "Export logs downloads the whole record as a zip." },
   ] },
 ];

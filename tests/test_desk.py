@@ -184,7 +184,8 @@ def test_audit_chain_verifies_and_catches_an_edit(tb):
     assert ok["ok"] and ok["events"] >= 4
     target = tb.con.execute("SELECT id FROM events WHERE type = 'decision'").fetchone()[0]
     tb.con.execute("UPDATE events SET payload_json = replace(payload_json, 'needs_approval', 'auto_approve') WHERE id = ?", (target,))
-    assert audit.verify(tb.con) == {"ok": False, "events": target - 1, "broken_at": target}
+    broken = audit.verify(tb.con)
+    assert not broken["ok"] and broken["broken_at"] == target
 
 
 def test_audit_chain_catches_a_deleted_event(tb):
@@ -193,5 +194,50 @@ def test_audit_chain_catches_a_deleted_event(tb):
     assert audit.verify(tb.con)["broken_at"] == 2
 
 
+@pytest.mark.parametrize("sql, says", [
+    ("DELETE FROM events WHERE id > (SELECT MAX(id) - 2 FROM events)", "were removed"),        # the newest rows
+    ("DELETE FROM events", "were removed"),
+    ("UPDATE payments SET decided_by = 'Someone Else' WHERE decided_by IS NOT NULL", "does not match the log"),
+    ("UPDATE payments SET decided_by = NULL", "does not match the log"),
+    ("UPDATE payments SET status = 'rejected' WHERE status = 'executed' AND source != 'seed'", "does not match the log"),
+])
+def test_audit_check_catches_what_the_chain_alone_would_miss(tb, sql, says):
+    p = propose(tb, "BILL-0011")
+    tb.approve(p["id"], "Sam Okafor")
+    assert audit.verify(tb.con)["ok"]
+    tb.con.execute(sql)
+    v = audit.verify(tb.con)
+    assert not v["ok"] and says in v["problem"]
+
+
+def test_a_rejected_bill_never_pays_itself_later(tb):
+    high = {"risk": "high", "flags": ["pressure"], "summary": "Looks wrong."}
+    first = propose(tb, "BILL-0019", run_id="a", review=high)
+    tb.reject(first["id"], "Sam Okafor", "Fraud, do not pay.")
+    again = propose(tb, "BILL-0019", run_id="b")                          # same bill, and this time the reviewer says low
+    assert again["status"] == "pending_approval" and rules(again) == {"history"}
+
+
+def test_a_bill_handed_to_a_person_waits_until_it_is_dealt_with(tb):
+    tb.dispatch("escalate_to_human", {"reason": "suspicious_content", "summary": "Pressure to pay today.", "bill_id": "BILL-0019"}, "a")
+    assert rules(propose(tb, "BILL-0019", run_id="a")) == {"history"}
+
+
+def test_a_new_warning_is_shown_before_an_approval_goes_through(tb):
+    p = propose(tb, "BILL-0011")
+    tb.con.execute("UPDATE bills SET account_number = '99999999' WHERE id = 'BILL-0011'")     # changed while it waited
+    held = tb.approve(p["id"], "Sam Okafor", "Looks fine")
+    assert held["status"] == "pending_approval" and "bank_details" in rules(held)
+    assert tb.approve(p["id"], "Sam Okafor") == {"error": "note_required"}
+    assert tb.approve(p["id"], "Sam Okafor", "Rang them.")["status"] == "executed"
+
+
+def test_requests_left_half_decided_go_to_a_person_on_restart(tb):
+    args = {"bill_id": "BILL-0001", "payee_id": "P-001", "amount_pence": 18420, "currency": "GBP", "reason": "Settle the invoice on record."}
+    pid = tb.dispatch("propose_payment", args, "a")["payment_id"]         # and then the desk is stopped
+    assert tb.recover() == [pid] and tb.payment(pid)["status"] == "pending_approval"
+    assert tb.recover() == []
+
+
 def test_policy_description_lists_every_rule_the_engine_uses():
-    assert {r["id"] for r in policy.describe()["rules"]} == {"payee", "bill", "amount", "ceiling", "bank_details", "auto_limit", "daily_cap", "first_payment", "paused", "funds", "review"}
+    assert {r["id"] for r in policy.describe()["rules"]} == {"payee", "bill", "amount", "ceiling", "bank_details", "auto_limit", "daily_cap", "first_payment", "asked", "history", "paused", "funds", "review"}

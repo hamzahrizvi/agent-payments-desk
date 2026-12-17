@@ -1,4 +1,6 @@
 """Append-only event log. Each row carries the hash of the row before it, so an edited or deleted row shows up.
+Removing the newest rows leaves a chain that still adds up, so `verify` also checks that the numbering reaches the last
+entry ever written, and that the payments table tells the same story as the log.
 
 ponytail: the chain lives in the same database as the data, so it is tamper-evident, not tamper-proof.
 Someone who can rewrite the whole table can recompute every hash. To close that, publish the latest hash
@@ -33,10 +35,28 @@ def log(con: sqlite3.Connection, actor: str, type_: str, payload: dict, run_id: 
 
 def verify(con: sqlite3.Connection) -> dict:
     """Walk the chain from the start. Reports the first event that does not match."""
-    prev_hash, count = GENESIS, 0
+    prev_hash, count, last = GENESIS, 0, 0
     for e in con.execute("SELECT * FROM events ORDER BY id"):
         want = _digest(prev_hash, e["ts"], e["run_id"], e["payment_id"], e["actor"], e["type"], e["payload_json"])
         if e["prev_hash"] != prev_hash or e["hash"] != want:
-            return {"ok": False, "events": count, "broken_at": e["id"]}
-        prev_hash, count = e["hash"], count + 1
-    return {"ok": True, "events": count, "broken_at": None}
+            return {"ok": False, "events": count, "broken_at": e["id"], "problem": f"Entry {e['id']} was changed, or one before it removed"}
+        prev_hash, count, last = e["hash"], count + 1, e["id"]
+    written = con.execute("SELECT seq FROM sqlite_sequence WHERE name = 'events'").fetchone()
+    if written and written["seq"] != last:
+        return {"ok": False, "events": count, "broken_at": last + 1, "problem": f"Entries after {last} were removed"}
+    odd = _payment_not_in_log(con)
+    if odd:
+        return {"ok": False, "events": count, "broken_at": None, "problem": f"Payment {odd} does not match the log"}
+    return {"ok": True, "events": count, "broken_at": None, "problem": None}
+
+
+def _payment_not_in_log(con: sqlite3.Connection) -> int | None:
+    """The first payment whose outcome the log does not back up: paid without a payment entry, or decided by someone else."""
+    r = con.execute("""
+        SELECT p.id FROM payments p WHERE p.source != 'seed' AND (
+            (p.status = 'executed') != EXISTS (SELECT 1 FROM events e WHERE e.payment_id = p.id AND e.type = 'executed')
+            OR (p.status = 'rejected') != EXISTS (SELECT 1 FROM events e WHERE e.payment_id = p.id AND e.type = 'rejected')
+            OR (p.decided_by IS NOT NULL AND NOT EXISTS (SELECT 1 FROM events e WHERE e.payment_id = p.id AND e.actor = 'human:' || p.decided_by))
+            OR (p.decided_by IS NULL AND EXISTS (SELECT 1 FROM events e WHERE e.payment_id = p.id AND e.actor LIKE 'human:%'))
+        ) ORDER BY p.id LIMIT 1""").fetchone()
+    return r["id"] if r else None

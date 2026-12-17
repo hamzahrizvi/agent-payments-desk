@@ -113,3 +113,38 @@ def test_tokens_from_both_agents_are_counted_and_logged(tb):
     assert logged["run_finished"]["tokens"] == 127 and logged["review"]["tokens"] == 7
     assert logged["review"]["prompt"] == logged["run_started"]["prompts"]["reviewer"]
     assert "prompt" not in tb.payment(tb.con.execute("SELECT MAX(id) FROM payments").fetchone()[0])["review"]
+
+
+class OnlyTheReviewerWorks(ScriptedModel):
+    """The requester's provider dies after its first call. The reviewer is fine and would say low risk."""
+    def next_turn(self, messages, tools, force_tool=None):
+        if force_tool:
+            return review("low")
+        if not self._turns:
+            raise ConnectionError("provider down")
+        return self._turns.pop(0)
+
+
+def test_an_agent_that_stopped_halfway_never_gets_its_payment_waved_through(tb):
+    model = OnlyTheReviewerWorks([ModelTurn(tool_calls=[propose_call("BILL-0001", "P-001", 18420)])])
+    p = run_desk("Pay BILL-0001", model, tb)["payments"][0]
+    assert p["status"] == "pending_approval" and [r["rule"] for r in p["reasons"]] == ["review"]
+
+
+def test_a_bill_the_request_did_not_name_needs_a_person(tb):
+    model = ScriptedModel([ModelTurn(tool_calls=[propose_call("BILL-0004", "P-004", 9640), propose_call("BILL-0001", "P-001", 18420)]),
+                           ModelTurn(text="Done."), review("low"), review("low")])
+    asked, extra = run_desk("pay bill-0004 please", model, tb)["payments"]
+    assert asked["status"] == "executed"
+    assert extra["status"] == "pending_approval" and [r["rule"] for r in extra["reasons"]] == ["asked"]
+
+
+def test_asking_twice_in_one_run_is_one_payment_and_one_review(tb):
+    call = propose_call("BILL-0001", "P-001", 18420)
+    model = ScriptedModel([ModelTurn(tool_calls=[call]), ModelTurn(tool_calls=[call]), ModelTurn(text="Done."), review("low")])
+    assert len(run_desk("Pay BILL-0001 twice", model, tb)["payments"]) == 1
+
+
+def test_a_provider_that_sends_no_token_count_is_fine(tb):
+    model = ScriptedModel([ModelTurn(tool_calls=[propose_call("BILL-0001", "P-001", 18420)], tokens=None), ModelTurn(text="Done.", tokens=None), review("low")])
+    assert run_desk("Pay BILL-0001", model, tb)["payments"][0]["status"] == "executed"

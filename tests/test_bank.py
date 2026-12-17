@@ -79,3 +79,9 @@ def test_no_key_or_token_reaches_the_log(desk):
     propose(tb, "BILL-0001")
     log = json.dumps([dict(r) for r in tb.con.execute("SELECT * FROM events")])
     assert "balance_checked" in log and "secret" not in log and audit.verify(tb.con)["ok"]
+
+
+def test_an_answer_that_is_not_an_object_counts_as_no_answer(desk):
+    tb, _ = desk()
+    tb.bank._post = lambda *a, **k: httpx.Response(502, json=["bad gateway"])
+    assert rules(propose(tb, "BILL-0001")) == {"funds"}

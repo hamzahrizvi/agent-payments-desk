@@ -62,7 +62,7 @@ class PlaidSandbox:
             return {"source": self.name, "available_pence": round(a["balances"]["available"] * 100), "account": a["name"], "request_id": data.get("request_id")}
         except PlaidError as e:
             return {"source": self.name, "error": str(e)}
-        except (httpx.HTTPError, ValueError, LookupError, TypeError) as e:
+        except (httpx.HTTPError, ValueError, LookupError, TypeError, AttributeError) as e:
             return {"source": self.name, "error": type(e).__name__}
 
 

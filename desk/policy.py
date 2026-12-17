@@ -5,6 +5,8 @@ blocked > needs_approval > auto_approve.
 """
 from __future__ import annotations
 
+import json
+import re
 import sqlite3
 from dataclasses import asdict, dataclass
 
@@ -35,6 +37,8 @@ def describe(limits: Limits = LIMITS) -> dict:
             {"id": "auto_limit", "outcome": "needs_approval", "text": f"Above {gbp(limits.auto_limit_pence)} needs a person."},
             {"id": "daily_cap", "outcome": "needs_approval", "text": f"More than {gbp(limits.daily_auto_cap_pence)} of unattended payments in a day needs a person."},
             {"id": "first_payment", "outcome": "needs_approval", "text": "First payment to a payee needs a person."},
+            {"id": "asked", "outcome": "needs_approval", "text": "When the request names bills, only those bills can be paid without a person."},
+            {"id": "history", "outcome": "needs_approval", "text": "A bill a person rejected, or one handed to a person and still open, needs a person."},
             {"id": "paused", "outcome": "needs_approval", "text": "While automatic payments are paused, every payment needs a person."},
             {"id": "funds", "outcome": "blocked", "text": "With a bank connected, its live balance must cover the payment. If the bank does not answer, a person decides."},
             {"id": "review", "outcome": "needs_approval", "text": "The second reviewer flagged medium or high risk, or no review was available."},
@@ -47,6 +51,24 @@ def paused(con: sqlite3.Connection) -> dict:
     e = con.execute("SELECT type, actor, ts FROM events WHERE type IN ('paused', 'resumed') ORDER BY id DESC LIMIT 1").fetchone()
     on = bool(e) and e["type"] == "paused"
     return {"on": on, "by": e["actor"].removeprefix("human:") if on else None, "at": e["ts"] if on else None}
+
+
+def open_escalations(con: sqlite3.Connection) -> list[dict]:
+    """What agents handed to a person and nobody has marked as dealt with: [{"id", "bill_id"}], newest first."""
+    closed = {json.loads(e["payload_json"])["event_id"] for e in con.execute("SELECT payload_json FROM events WHERE type = 'escalation_closed'")}
+    out = []
+    for e in con.execute("SELECT id, payload_json FROM events WHERE type = 'escalated' ORDER BY id DESC"):
+        args = json.loads(e["payload_json"]).get("args")
+        if e["id"] not in closed:
+            out.append({"id": e["id"], "bill_id": args.get("bill_id") if isinstance(args, dict) else None})
+    return out
+
+
+def _bills_named(con: sqlite3.Connection, run_id: str | None) -> set[str]:
+    """Bill ids in the instruction behind this run. Empty when it named none ("pay the electricity bill"): then only the
+    reviewer, who is shown the instruction, can tell whether a bill was asked for."""
+    e = con.execute("SELECT payload_json FROM events WHERE run_id = ? AND type = 'run_started'", (run_id,)).fetchone()
+    return {b.upper() for b in re.findall(r"BILL-\d{4}", json.loads(e["payload_json"]).get("instruction", ""), re.I)} if e else set()
 
 
 def evaluate(con: sqlite3.Connection, p: sqlite3.Row, review: dict | None, limits: Limits = LIMITS, funds: dict | None = None) -> dict:
@@ -107,6 +129,16 @@ def evaluate(con: sqlite3.Connection, p: sqlite3.Row, review: dict | None, limit
 
     if payee and not con.execute("SELECT 1 FROM payments WHERE payee_id = ? AND status = 'executed' AND id != ?", (p["payee_id"], p["id"])).fetchone():
         add("first_payment", "needs_approval", f"First payment to {payee['name']}.")
+
+    named = _bills_named(con, p["run_id"])
+    if named and p["bill_id"] not in named:
+        add("asked", "needs_approval", f"The request did not name {p['bill_id']}.")
+
+    no = con.execute("SELECT id, decided_by FROM payments WHERE bill_id = ? AND id != ? AND status = 'rejected' ORDER BY id DESC", (p["bill_id"], p["id"])).fetchone()
+    if no:
+        add("history", "needs_approval", f"{no['decided_by']} rejected payment #{no['id']} for this bill.")
+    if any(e["bill_id"] == p["bill_id"] for e in open_escalations(con)):
+        add("history", "needs_approval", "An agent handed this bill to a person, and nobody has dealt with it yet.")
 
     stop = paused(con)
     if stop["on"]:

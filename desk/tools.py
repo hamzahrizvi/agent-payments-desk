@@ -110,12 +110,15 @@ class Toolbox:
         payments, so what the desk has already sent comes off its figure."""
         if not self.bank:
             return None
-        b = self.bank.balance()
-        if "error" not in b:
-            sent = self.con.execute("SELECT COALESCE(SUM(amount_pence), 0) FROM payments WHERE status = 'executed' AND source != 'seed'").fetchone()[0]
-            b = {**b, "available_pence": b["available_pence"] - sent}
+        b = self.after_sent(self.bank.balance())
         audit.log(self.con, "bank", "balance_failed" if "error" in b else "balance_checked", b, p["run_id"], p["id"])
         return b
+
+    def after_sent(self, b: dict) -> dict:
+        if "error" in b:
+            return b
+        sent = self.con.execute("SELECT COALESCE(SUM(amount_pence), 0) FROM payments WHERE status = 'executed' AND source != 'seed'").fetchone()[0]
+        return {**b, "available_pence": b["available_pence"] - sent}
 
     def decide(self, payment_id: int, review: dict | None) -> dict:
         """Apply the rules to a proposed payment. Runs once per payment."""
@@ -143,6 +146,12 @@ class Toolbox:
             return {"error": "note_required"}  # changed bank details: say how they were confirmed
         again = policy.evaluate(self.con, p, json.loads(p["review_json"] or "null"), self.limits, self._funds(p))
         blockers = [r for r in again["reasons"] if r["outcome"] == "blocked"]
+        seen = {r["rule"] for r in json.loads(p["reasons_json"] or "[]")} | {"paused", "daily_cap"}   # those two are about unattended payments only
+        fresh = [r for r in again["reasons"] if r["rule"] not in seen]
+        if fresh and not blockers:  # a warning this person has not been shown: they decide again, with it in front of them
+            self.con.execute("UPDATE payments SET reasons_json = ? WHERE id = ?", (json.dumps(again["reasons"]), payment_id))
+            audit.log(self.con, "policy", "new_warning", {"reasons": fresh, "approver": by}, p["run_id"], payment_id)
+            return self.payment(payment_id)
         if blockers:  # the world changed while it waited, for example the bill was paid another way
             self.con.execute("UPDATE payments SET status = 'blocked', reasons_json = ?, decided_by = ?, decision_note = ? WHERE id = ?",
                              (json.dumps(blockers), by, note, payment_id))
@@ -162,6 +171,13 @@ class Toolbox:
             audit.log(self.con, f"human:{by}", "rejected", {"note": note}, p["run_id"], payment_id)
         return self.payment(payment_id)
 
+    def recover(self) -> list[int]:
+        """Requests left half-decided when the desk was stopped. Nobody reviewed them, so each one goes to a person."""
+        ids = [r["id"] for r in self.con.execute("SELECT id FROM payments WHERE status = 'proposed'").fetchall()]
+        for i in ids:
+            self.decide(i, None)
+        return ids
+
     def set_paused(self, on: bool, by: str) -> dict:
         """Pause or resume automatic payments. While paused, agents can still ask and every request waits for a person."""
         if policy.paused(self.con)["on"] != on:
@@ -172,7 +188,8 @@ class Toolbox:
         p = self.con.execute("SELECT * FROM payments WHERE id = ?", (payment_id,)).fetchone()
         sent = self.rail.send(self.con, p)
         y = self.con.execute("SELECT name, sort_code, account_number FROM payees WHERE id = ?", (p["payee_id"],)).fetchone()
-        sent = {**sent, "paid_to": f"{y['name']}, {y['sort_code']} ****{y['account_number'][-4:]}"}  # always the record, never the invoice
+        if y:                             # always the record, never the invoice
+            sent = {**sent, "paid_to": f"{y['name']}, {y['sort_code']} ****{y['account_number'][-4:]}"}
         if sent["ok"]:
             self.con.execute("UPDATE payments SET status = 'executed', rail_ref = ?, executed_at = ? WHERE id = ?", (sent["ref"], now(), payment_id))
             self.con.execute("UPDATE bills SET status = 'paid' WHERE id = ?", (p["bill_id"],))

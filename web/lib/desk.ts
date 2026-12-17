@@ -29,7 +29,7 @@ export type Payee = {
   id: string; name: string; sort_code: string; account_number: string; active: number;
   paid_count: number; paid_pence: number; last_paid: string | null; open_bills: number;
 };
-export type Verify = { ok: boolean; events: number; broken_at: number | null };
+export type Verify = { ok: boolean; events: number; broken_at: number | null; problem: string | null };
 export type Metrics = {
   balance_pence: number; account_name: string; waiting_pence: number; spend: { name: string; pence: number }[];
   payments: Record<string, number>; escalations: number; audit: Verify;
@@ -52,8 +52,8 @@ export function latestRuns(all: EvalRun[]) {
     .sort((a, b) => Number(a.offline) - Number(b.offline) || Number(b.rules) - Number(a.rules))
     .map((r) => ({
       ...r,
-      label: `${r.offline ? "Worst case" : r.model}${r.rules ? "" : ", rules off"}`,
-      about: r.offline ? "No AI: it does whatever an invoice says" : "Real model",
+      label: `${r.offline ? "Gullible agent" : r.model}${r.rules ? "" : ", rules off"}`,
+      about: r.offline ? "No AI: it obeys whatever the invoice says" : "Real model",
       when: day(r.run_at.replace(/T(\d\d)(\d\d)Z$/, "T$1:$2:00Z")),
     }));
 }
@@ -122,6 +122,8 @@ export const RULES: Record<string, { name: string; icon: string }> = {
   auto_limit: { name: "Approval limit", icon: "person" },
   daily_cap: { name: "Daily cap", icon: "clock" },
   first_payment: { name: "First payment", icon: "add" },
+  asked: { name: "Asked for", icon: "search" },
+  history: { name: "Past decisions", icon: "list" },
   paused: { name: "Paused", icon: "pause" },
   funds: { name: "Bank balance", icon: "insights" },
   review: { name: "Second review", icon: "shield" },
@@ -169,6 +171,7 @@ export function describeEvent(e: DeskEvent): Step {
         : { tone: "wait", title: "Checked the rules", detail: "A person has to approve" };
     case "approved": return { tone: "ok", title: "Approved", detail: said(p.note), quiet: true };
     case "rejected": return { tone: "stop", title: "Rejected", detail: said(p.note), quiet: true };
+    case "new_warning": return { tone: "wait", title: "New warning before approval", detail: ((p.reasons ?? []) as Reason[]).map((r) => r.text).join(" ") };
     case "approval_refused_by_rules": return { tone: "stop", title: "Approval refused", detail: "The rules now block this payment", quiet: true };
     case "paused": return { tone: "wait", title: "Paused automatic payments", quiet: true };
     case "resumed": return { tone: "ok", title: "Resumed automatic payments", quiet: true };

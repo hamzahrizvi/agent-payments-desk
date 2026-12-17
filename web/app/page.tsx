@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useState, useSyncExternalStore } from "react";
-import { api, Bill, Metrics, money, payable, Payment, STATUS } from "@/lib/desk";
+import { api, Bill, Metrics, money, Payment, STATUS } from "@/lib/desk";
 import { useDesk } from "./desk";
 import { Icon } from "./icons";
 import { Avatar, Count, Fail, Pill, useApi } from "./ui";
@@ -23,7 +23,7 @@ export default function Home() {
 
   const m = metrics.data;
   const waiting = (payments.data ?? []).filter((p) => p.status === "pending_approval");
-  const due = (bills.data ?? []).filter(payable).reduce((sum, b) => sum + (b.currency === "GBP" ? b.amount_pence : 0), 0);
+  const due = (bills.data ?? []).filter((b) => b.status === "unpaid").reduce((sum, b) => sum + (b.currency === "GBP" ? b.amount_pence : 0), 0);
   const handed = m?.escalations ?? 0;
   const short = !!m && due > m.balance_pence;
   const top = Math.max(1, ...(m?.spend ?? []).map((s) => s.pence));
@@ -39,7 +39,7 @@ export default function Home() {
           {waiting.length > 0 ? <span className="pill alert">{waiting.length} to approve</span> : handed > 0 ? <span className="pill alert">{handed} to look at</span> : m && <span className="pill live">All clear</span>}
           <div className="label">Available · GBP</div>
           <div className="balance">{m ? <Count pence={m.balance_pence} /> : "£…"}</div>
-          <div className="acct-line dim"><Icon name="bank" />{money(due)} in bills still to pay</div>
+          <div className="acct-line dim"><Icon name="bank" />{money(due)} in unpaid bills</div>
           <div className="actions">
             <button className="action" onClick={() => ask()}><span><Icon name="spark" /></span>Ask the agent</button>
             <Link className="action" href="/approvals"><span><Icon name="check" /></span>Approve</Link>

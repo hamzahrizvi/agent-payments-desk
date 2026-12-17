@@ -1,8 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { createContext, ReactNode, useCallback, useContext, useEffect, useMemo, useState, useSyncExternalStore } from "react";
-import { api, Bill, describeEvent, mainReasons, money, payable, RunResult, STATUS } from "@/lib/desk";
+import { createContext, ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { api, Bill, describeEvent, mainReasons, money, payable, RunResult, STATUS, Verify } from "@/lib/desk";
 import { About } from "./about";
 import { Icon } from "./icons";
 import { Sheet, useApi } from "./ui";
@@ -47,6 +47,20 @@ export function DeskProvider({ children }: { children: ReactNode }) {
   const raw = useSyncExternalStore(watch, () => localStorage.getItem(KEY) ?? DEFAULT, () => DEFAULT);
   const me = useMemo(() => parseMe(raw), [raw]);
   const bump = useCallback(() => setTick((n) => n + 1), []);
+  // Other people and other agents use the desk too. When the log has grown, every screen loads again.
+  const seen = useRef<number | null>(null);
+  useEffect(() => {
+    const look = () => {
+      if (document.hidden) return;
+      api<Verify>("/audit/verify").then((v) => {
+        if (seen.current !== null && seen.current !== v.events) bump();
+        seen.current = v.events;
+      }).catch(() => {});                      // the screens already say when the desk cannot be reached
+    };
+    const t = setInterval(look, 4000);
+    document.addEventListener("visibilitychange", look);
+    return () => { clearInterval(t); document.removeEventListener("visibilitychange", look); };
+  }, [bump]);
   const ask = useCallback((instruction?: string) => {
     const job = instruction ? startRun(instruction) : null;
     setAsking((a) => ({ n: (a?.n ?? 0) + 1, job }));
@@ -109,7 +123,7 @@ function AgentSheet({ first, tick, onDone, onClose }: { first: Job | null; tick:
     if (!job) return;
     let live = true;
     job.run
-      .then((r) => { if (live) { setResult(r); onDone(); } })
+      .then((r) => { onDone(); if (live) setResult(r); })          // the screens behind need the news even if this sheet was closed
       .catch((e: Error) => { if (live) { setError(e.message); setJob(null); } });
     return () => { live = false; };
   }, [job, onDone]);

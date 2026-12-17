@@ -25,7 +25,7 @@ export default function Payments() {
       <div className="head"><h1>Payments</h1></div>
       <div className="filters">
         {GROUPS.map(([id, label]) => (
-          <button key={id} className={`chip ${show === id ? "on" : ""}`} onClick={() => { setShow(id); first(); }}>
+          <button key={id} className={`chip ${show === id ? "on" : ""}`} aria-pressed={show === id} onClick={() => { setShow(id); first(); }}>
             {label} <b>{found.filter((p) => inGroup(p, id)).length}</b>
           </button>
         ))}

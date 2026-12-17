@@ -21,7 +21,8 @@ export default function Approvals() {
     setError(null);
     try {
       const out = await api<Payment>(`/payments/${p.id}/${action}`, { by: me.name, note: notes[p.id] ?? "" });
-      setDone((d) => [out, ...d].slice(0, 3));
+      if (out.status === "pending_approval") setError(`Something changed while ${p.bill_id} waited. Read the new reason, then decide again.`);
+      else setDone((d) => [out, ...d].slice(0, 3));
     } catch (e) {
       setError((e as Error).message);
     }

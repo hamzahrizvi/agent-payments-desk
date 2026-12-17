@@ -39,7 +39,7 @@ export default function Advanced() {
             {policy.data?.rules.filter((r) => r.id !== "paused").map((r) => (
               <div key={r.id} className="tile-btn" tabIndex={0} data-tip={r.text}>
                 <span className={`badge ${r.outcome === "blocked" ? "stop" : "wait"}`}><Icon name={RULES[r.id]?.icon ?? "tune"} /></span>
-                {RULES[r.id]?.name ?? r.id}
+                {RULES[r.id]?.name ?? r.id}<span className="sr">. {r.text}</span>
               </div>
             ))}
           </div>
@@ -101,8 +101,8 @@ export default function Advanced() {
         </section>
 
         <section className="glass">
-          <h2>Audit log{audit && <span className={`pill right ${audit.ok ? "ok" : "stop"}`}>{audit.ok ? "Intact" : `Broken at ${audit.broken_at}`}</span>}</h2>
-          <p className="dim" style={{ margin: "0 0 14px" }}>{audit?.events ?? "…"} entries, each one chained to the last.</p>
+          <h2>Audit log{audit && <span className={`pill right ${audit.ok ? "ok" : "stop"}`}>{audit.ok ? "Intact" : "Broken"}</span>}</h2>
+          <p className="dim" style={{ margin: "0 0 14px" }}>{audit && !audit.ok ? `${audit.problem}.` : `${audit?.events ?? "…"} entries, each one chained to the last.`}</p>
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
             <Link className="btn white small" href="/audit">Open</Link>
             <a className="btn glassy small" data-tour="export" href={`${API}/export`} download><Icon name="export" />Export logs</a>

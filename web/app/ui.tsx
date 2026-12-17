@@ -1,6 +1,6 @@
 "use client";
 
-import { ReactNode, useEffect, useRef, useState } from "react";
+import { ReactNode, useEffect, useId, useRef, useState } from "react";
 import { actorName, api, day, describeEvent, DeskEvent, exact, mainReasons, money, offlineReview, Payment, STATUS } from "@/lib/desk";
 import { Icon } from "./icons";
 
@@ -55,16 +55,16 @@ export function Count({ pence, currency = "GBP" }: { pence: number; currency?: s
 
 /** The white sheet from my Plaid app: slides up from the bottom on a phone, sits in the middle on a desktop. */
 export function Sheet({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
-  const ref = useRef<HTMLDialogElement>(null);
+  const ref = useRef<HTMLDialogElement>(null), id = useId();
   useEffect(() => {
     const d = ref.current;
     if (d && !d.open) d.showModal();
   }, []);
   return (
-    <dialog ref={ref} className="sheet" onClose={onClose} onClick={(e) => { if (e.target === ref.current) ref.current?.close(); }}>
+    <dialog ref={ref} className="sheet" aria-labelledby={id} onClose={onClose} onClick={(e) => { if (e.target === ref.current) ref.current?.close(); }}>
       <div className="sheet-head">
         <span />
-        <b>{title}</b>
+        <b id={id}>{title}</b>
         <button onClick={() => ref.current?.close()} aria-label="Close"><Icon name="close" /></button>
       </div>
       <div className="sheet-body">{children}</div>

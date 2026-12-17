@@ -23,8 +23,8 @@ export default function Audit() {
         <h1>Audit log</h1>
         {v && (
           <span className={`pill tip-l tip-b ${v.ok ? "ok" : "stop"}`} tabIndex={0} data-tour="chain"
-            data-tip="Each entry stores a hash of the one before it, so a changed or deleted entry breaks the chain from that point on.">
-            {v.ok ? `Chain intact · ${v.events} entries` : `Chain broken at entry ${v.broken_at}`}
+            data-tip="Each entry stores a hash of the one before it, so a changed or removed entry shows. The payments are checked against the log too.">
+            {v.ok ? `Chain intact · ${v.events} entries` : v.problem}
           </span>
         )}
         <button className="chip" onClick={bump}>Check again</button>
