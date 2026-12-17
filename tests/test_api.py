@@ -1,8 +1,12 @@
 """The HTTP API end to end, on a throwaway database and the offline stand-in model."""
+import json
 import os
 
 import pytest
 from fastapi.testclient import TestClient
+
+from desk.bank import PlaidSandbox
+from test_bank import FakePlaid
 
 
 @pytest.fixture(scope="module")
@@ -154,3 +158,23 @@ def test_a_reset_is_the_first_line_of_the_new_log(client):           # last: it 
     assert [e["type"] for e in log["events"]] == ["paused", "data_reset"]         # still paused from the test above, so it stays paused
     assert log["events"][1]["payload"]["entries_removed"] == before
     assert log["verify"]["ok"]
+
+
+def test_a_person_connects_expires_and_disconnects_over_http_and_it_is_logged(client, monkeypatch):
+    import api
+    plaid = FakePlaid()
+    monkeypatch.setattr(api.tb, "bank", PlaidSandbox("client-secret-1", "key-secret-1", post=plaid))
+    assert client.get("/bank").json() == {"source": None, "can_connect": True}
+    assert client.post("/bank/expire", json={"by": "Sam Okafor"}).status_code == 502          # nothing connected yet
+    assert client.post("/bank/link-token", json={}).json() == {"link_token": "link-1"}
+    assert client.post("/bank/connect", json={"by": "Sam Okafor", "public_token": "public-sandbox-1", "name": "Royal Bank of Plaid"}).json() == {"ok": True}
+    assert client.get("/metrics").json()["bank"] == "Royal Bank of Plaid" and client.get("/bank").json()["available_pence"] == 2500000
+    assert client.post("/bank/expire", json={"by": "Sam Okafor"}).status_code == 200
+    plaid.fail = "ITEM_LOGIN_REQUIRED"
+    assert client.post("/bank/reconnected", json={"by": "Sam Okafor"}).status_code == 502     # the bank does not agree yet
+    plaid.fail = None
+    assert client.post("/bank/reconnected", json={"by": "Sam Okafor"}).status_code == 200
+    assert client.post("/bank/disconnect", json={"by": "Sam Okafor"}).status_code == 200
+    log = client.get("/audit").json()
+    assert [e["type"] for e in log["events"]][:4] == ["bank_disconnected", "bank_reconnected", "bank_expired", "bank_connected"]
+    assert "secret" not in json.dumps(log) and "public-sandbox" not in json.dumps(log)

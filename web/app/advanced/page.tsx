@@ -8,7 +8,7 @@ import { Icon } from "../icons";
 import { Fail, useApi } from "../ui";
 
 export default function Advanced() {
-  const { tick, bump, me } = useDesk();
+  const { tick, bump, me, bank: openBank } = useDesk();
   const policy = useApi<Policy>("/policy", tick);
   const metrics = useApi<Metrics>("/metrics", tick);
   const bank = useApi<Bank>("/bank", tick);
@@ -61,11 +61,11 @@ export default function Advanced() {
             </div>
             <div className="tr">
               <span className="badge"><Icon name="bank" /></span>
-              <span className="mid"><b>Bank</b><small>{!bank.data ? "Asking the bank…" : !bank.data.source ? "Built-in ledger" : bank.data.error ? bank.data.source : `${bank.data.source} · ${money(bank.data.available_pence ?? 0)}`}</small></span>
-              {bank.data && (
+              <span className="mid"><b>Bank</b><small>{!bank.data ? "Asking the bank…" : !bank.data.source ? "Built-in ledger" : bank.data.error ? bank.data.bank : `${bank.data.bank} · ${money(bank.data.available_pence ?? 0)}`}</small></span>
+              <button className="chip small" data-tour="bank" onClick={openBank}>{bank.data?.source ? "Manage" : "Connect"}</button>
+              {bank.data?.source && (
                 <span className={`pill tip-l ${bank.data.error ? "wait" : "live"}`} tabIndex={0}
-                  data-tip={!bank.data.source ? "Payments move between accounts inside this desk only."
-                    : bank.data.error ? `The bank did not answer (${bank.data.error}). Every payment goes to a person until it does.`
+                  data-tip={bank.data.error ? `The bank did not answer (${bank.data.error}). Every payment goes to a person until it does.`
                     : "The live balance is read before each payment. The payment itself is still simulated."}>
                   {bank.data.error ? "No answer" : "Active"}
                 </span>

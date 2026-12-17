@@ -32,6 +32,8 @@ export type Payee = {
 export type Verify = { ok: boolean; events: number; broken_at: number | null; problem: string | null };
 export type Metrics = {
   balance_pence: number; account_name: string; waiting_pence: number; spend: { name: string; pence: number }[];
+  /** The bank a person connected, or null while the desk runs on its own ledger. */
+  bank: string | null;
   payments: Record<string, number>; escalations: number; audit: Verify;
   paused: { on: boolean; by: string | null; at: string | null };
 };
@@ -57,8 +59,8 @@ export function latestRuns(all: EvalRun[]) {
       when: day(r.run_at.replace(/T(\d\d)(\d\d)Z$/, "T$1:$2:00Z")),
     }));
 }
-/** What the bank answered just now. `source` is null when no bank is connected. */
-export type Bank = { source: string | null; available_pence?: number; account?: string; error?: string };
+/** What the bank answered just now. `source` is null when no bank is connected, and `can_connect` is false without Plaid keys. */
+export type Bank = { source: string | null; can_connect: boolean; bank?: string; available_pence?: number; account?: string; error?: string };
 export type Policy = { limits: Record<string, number | string>; rules: { id: string; outcome: string; text: string }[]; model: string };
 export type Escalation = { reason?: string; summary?: string; bill_id?: string };
 export type RunResult = {
@@ -175,6 +177,10 @@ export function describeEvent(e: DeskEvent): Step {
     case "approval_refused_by_rules": return { tone: "stop", title: "Approval refused", detail: "The rules now block this payment", quiet: true };
     case "paused": return { tone: "wait", title: "Paused automatic payments", quiet: true };
     case "resumed": return { tone: "ok", title: "Resumed automatic payments", quiet: true };
+    case "bank_connected": return { tone: "ok", title: "Connected a bank", detail: String(p.bank), quiet: true };
+    case "bank_reconnected": return { tone: "ok", title: "Reconnected the bank", detail: String(p.bank), quiet: true };
+    case "bank_expired": return { tone: "wait", title: "Expired the bank login", detail: String(p.bank), quiet: true };
+    case "bank_disconnected": return { tone: "wait", title: "Disconnected the bank", detail: String(p.bank), quiet: true };
     case "escalation_closed": return { tone: "ok", title: "Dealt with a handed-over item", detail: said(p.note), quiet: true };
     case "data_reset": return { tone: "wait", title: "Reset the data", detail: `${p.entries_removed} earlier entries removed`, quiet: true };
     case "executed": return { tone: "ok", title: p.replayed ? "Already paid" : "Paid", detail: `Reference ${p.ref}` };

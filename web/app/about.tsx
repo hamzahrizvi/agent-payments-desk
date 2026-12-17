@@ -13,14 +13,14 @@ type Tour = { name: string; icon: string; about: string; stops: Stop[] };
 
 const TOURS: Tour[] = [
   { name: "Around the desk", icon: "home", about: "What each screen is for", stops: [
-    { href: "/", at: "balance", title: "Your money", text: "What is in the account, and what is still owed on open bills." },
+    { href: "/", at: "balance", title: "Your money", text: "What is in the account, the bank it comes from, and the bills nobody has asked to pay yet." },
     { href: "/", at: "needs", title: "Needs approval", text: "Payments the rules would not let through on their own. They wait here for you." },
     { href: "/bills", at: "list", title: "Bills", text: "Every invoice that came in. Click one to compare its bank details with the ones on record." },
     { href: "/payments", at: "list", title: "Payments", text: "Everything that was asked for and how it ended: paid, waiting or stopped." },
     { href: "/approvals", at: "approval", title: "Approvals", text: "The one place a payment gets approved, and only a person can do it." },
     { href: "/suppliers", at: "list", title: "Suppliers", text: "Who can be paid. The agent can read this list but not change it." },
     { href: "/advanced", at: "rules", title: "Rules", text: "The checks every payment goes through. Hover or tap one for the detail." },
-    { href: "/advanced", at: "connections", title: "Connections", text: "The AI model and the bank the desk is using. With a bank connected, its live balance is read before each payment." },
+    { href: "/advanced", at: "connections", title: "Connections", text: "The AI model and the bank. Connect a bank and its live balance is read before each payment. Only a person can do that." },
   ] },
   { name: "Paying a bill", icon: "bill", about: "From invoice to paid", stops: [
     { href: "/bills", at: "row", title: "Pick a bill", text: "Open it or press Pay, and the agent starts on it." },

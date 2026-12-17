@@ -10,10 +10,12 @@ import os
 import re
 import threading
 import zipfile
+from contextlib import contextmanager
 from pathlib import Path
 
-from typing import Annotated
+from typing import Annotated, Literal
 
+import httpx
 from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
@@ -22,7 +24,7 @@ from pydantic import BaseModel, Field, StringConstraints
 
 from desk import audit, policy
 from desk.agents import run_desk, submit_direct
-from desk.bank import bank_from_env
+from desk.bank import PlaidError, bank_from_env
 from desk.db import connect, reset, seed
 from desk.model import from_env
 from desk.schemas import ProposePaymentArgs
@@ -102,6 +104,16 @@ class PauseIn(BaseModel):
     by: Name
 
 
+class BankIn(BaseModel):
+    by: Name
+    public_token: str = Field(min_length=8, max_length=200)
+    name: str = Field(default="", max_length=80)
+
+
+class LinkIn(BaseModel):
+    repair: bool = False
+
+
 class DirectIn(ProposePaymentArgs):
     idempotency_key: str = Field(min_length=8, max_length=64)   # required for outside callers
 
@@ -123,15 +135,75 @@ def get_policy():
     return {**policy.describe(tb.limits), "model": model.name}
 
 
+# ---------- the bank, connected by a person with Plaid Link. None of this runs under the desk lock while Plaid answers. ----------
+BANK_SAYS = {"NO_GBP_BALANCE": "That bank showed no current account in pounds.", "NO_BANK_CONNECTED": "No bank is connected."}
+
+
+@contextmanager
+def plaid():
+    """A call to Plaid, with whatever goes wrong turned into a sentence. Never the request, which holds the keys."""
+    if not tb.bank:
+        raise HTTPException(409, "Add Plaid sandbox keys to .env first.")
+    try:
+        yield tb.bank
+    except PlaidError as e:
+        raise HTTPException(502, BANK_SAYS.get(str(e), f"The bank refused ({e})."))
+    except (httpx.HTTPError, ValueError, LookupError, TypeError, AttributeError):
+        raise HTTPException(502, "Plaid did not answer. Try again.")
+
+
+def _bank_log(by: str, type_: str, name: str) -> dict:
+    with lock:
+        audit.log(con, f"human:{by}", type_, {"bank": name, "source": tb.bank.name})
+    return {"ok": True}
+
+
 @app.get("/bank")
 def bank():
     """Asks the bank now, so the screen never calls it connected on the strength of a key being set. Not under the
     desk lock: it can take a second or two and touches no desk data."""
-    if not tb.bank:
-        return {"source": None}
+    if not tb.bank or not tb.bank.linked:
+        return {"source": None, "can_connect": bool(tb.bank)}
     b = tb.bank.balance()
     with lock:
-        return tb.after_sent(b)
+        return {**tb.after_sent(b), "can_connect": True}
+
+
+@app.post("/bank/link-token")
+def bank_link_token(body: LinkIn):
+    with plaid() as b:
+        return {"link_token": b.link_token(body.repair)}
+
+
+@app.post("/bank/connect")
+def bank_connect(body: BankIn):
+    with plaid() as b:
+        linked = b.connect(body.public_token, body.name.strip() or "Bank")
+    return _bank_log(body.by, "bank_connected", linked["name"])
+
+
+@app.post("/bank/connect-test")
+def bank_connect_test(body: ByIn):
+    with lock:
+        balance = con.execute("SELECT balance_pence FROM account").fetchone()[0]
+    with plaid() as b:
+        linked = b.connect_test(balance)          # opens with what the desk's own ledger holds, so the two agree
+    return _bank_log(body.by, "bank_connected", linked["name"])
+
+
+@app.post("/bank/{action}")
+def bank_change(action: Literal["expire", "reconnected", "disconnect"], body: ByIn):
+    with plaid() as b:
+        if not b.linked:
+            raise PlaidError("NO_BANK_CONNECTED")
+        name = b.linked["name"]
+        if action == "expire":
+            b.expire()
+        elif action == "disconnect":
+            b.disconnect()
+        elif "error" in (got := b.balance()):      # Link said it was repaired: the bank has to agree before it is logged
+            raise PlaidError(got["error"])
+    return _bank_log(body.by, {"expire": "bank_expired", "reconnected": "bank_reconnected", "disconnect": "bank_disconnected"}[action], name)
 
 
 @app.get("/bills")
@@ -181,6 +253,7 @@ def metrics():
             " WHERE p.status = 'executed' GROUP BY y.id ORDER BY pence DESC LIMIT 5")],
         "payments": counts,
         "escalations": len(_open_escalations()),
+        "bank": tb.bank.linked["name"] if tb.bank and tb.bank.linked else None,
         "paused": policy.paused(con),
         "audit": audit.verify(con),
     }

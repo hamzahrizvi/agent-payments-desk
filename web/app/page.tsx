@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useState, useSyncExternalStore } from "react";
-import { api, Bill, Metrics, money, Payment, STATUS } from "@/lib/desk";
+import { api, Bank, Bill, billState, Metrics, money, Payment, STATUS } from "@/lib/desk";
 import { useDesk } from "./desk";
 import { Icon } from "./icons";
 import { Avatar, Count, Fail, Pill, useApi } from "./ui";
@@ -13,19 +13,23 @@ const greeting = () => { const h = new Date().getHours(); return h < 12 ? "Good 
 const today = () => new Date().toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" });
 
 export default function Home() {
-  const { tick, bump, ask, me } = useDesk();
+  const { tick, bump, ask, me, bank: openBank } = useDesk();
   const hello = useSyncExternalStore(never, greeting, () => "Hello");
   const date = useSyncExternalStore(never, today, () => "");
   const metrics = useApi<Metrics>("/metrics", tick);
   const payments = useApi<Payment[]>("/payments", tick);
   const bills = useApi<Bill[]>("/bills", tick);
+  const bank = useApi<Bank>("/bank", tick).data;
   const [dismissed, setDismissed] = useState(false);
 
   const m = metrics.data;
   const waiting = (payments.data ?? []).filter((p) => p.status === "pending_approval");
-  const due = (bills.data ?? []).filter((b) => b.status === "unpaid").reduce((sum, b) => sum + (b.currency === "GBP" ? b.amount_pence : 0), 0);
+  // Bills nobody has asked the desk to pay yet: the "To pay" list on Bills. Ones waiting, stopped or rejected are not in it.
+  const due = (bills.data ?? []).filter((b) => billState(b) === "unpaid" && b.currency === "GBP").reduce((sum, b) => sum + b.amount_pence, 0);
+  // With a bank connected its own figure is the one that counts. Null while it is being asked, or when it does not answer.
+  const balance = !m ? null : !m.bank ? m.balance_pence : bank?.available_pence ?? null;
   const handed = m?.escalations ?? 0;
-  const short = !!m && due > m.balance_pence;
+  const short = !!m && balance !== null && due > balance;
   const top = Math.max(1, ...(m?.spend ?? []).map((s) => s.pence));
 
   return (
@@ -36,10 +40,11 @@ export default function Home() {
 
       <div className="dash">
         <section className="hero" data-tour="balance">
-          {waiting.length > 0 ? <span className="pill alert">{waiting.length} to approve</span> : handed > 0 ? <span className="pill alert">{handed} to look at</span> : m && <span className="pill live">All clear</span>}
+          {m?.bank && bank?.error ? <span className="pill alert">Bank not answering</span> : waiting.length > 0 ? <span className="pill alert">{waiting.length} to approve</span> : handed > 0 ? <span className="pill alert">{handed} to look at</span> : m && <span className="pill live">All clear</span>}
           <div className="label">Available · GBP</div>
-          <div className="balance">{m ? <Count pence={m.balance_pence} /> : "£…"}</div>
-          <div className="acct-line dim"><Icon name="bank" />{money(due)} in unpaid bills</div>
+          <div className="balance">{balance !== null ? <Count pence={balance} /> : bank?.error ? "No answer" : "£…"}</div>
+          <button className="acct-line" onClick={openBank}><Icon name="bank" />{!m ? "…" : !m.bank ? "Connect a bank" : bank?.error ? `${m.bank}: reconnect` : m.bank}<Icon name="chevron" /></button>
+          <Link className="acct-line dim" href="/bills"><Icon name="bill" />{money(due)} in bills not requested yet</Link>
           <div className="actions">
             <button className="action" onClick={() => ask()}><span><Icon name="spark" /></span>Ask the agent</button>
             <Link className="action" href="/approvals"><span><Icon name="check" /></span>Approve</Link>
@@ -81,7 +86,7 @@ export default function Home() {
           <section className="glass bad notice wide">
             <div className="nrow">
               <span className="badge stop"><Icon name="warning" /></span>
-              <div className="txt"><b>Balance is lower than the bills still to pay</b><p>{money(due)} to pay, {money(m.balance_pence)} available.</p></div>
+              <div className="txt"><b>Balance is lower than the bills still to pay</b><p>{money(due)} to pay, {money(balance ?? 0)} available.</p></div>
               <div className="two">
                 <button className="btn glassy" onClick={() => setDismissed(true)}>Dismiss</button>
                 <Link className="btn white" href="/bills">See bills</Link>

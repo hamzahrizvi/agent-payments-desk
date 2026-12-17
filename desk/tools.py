@@ -107,17 +107,18 @@ class Toolbox:
 
     def _funds(self, p: sqlite3.Row) -> dict | None:
         """What the bank says there is to spend, or None when no bank is connected. The bank never sees the simulated
-        payments, so what the desk has already sent comes off its figure."""
-        if not self.bank:
+        payments, so what the desk has sent since it was connected comes off its figure."""
+        if not self.bank or not self.bank.linked:
             return None
         b = self.after_sent(self.bank.balance())
         audit.log(self.con, "bank", "balance_failed" if "error" in b else "balance_checked", b, p["run_id"], p["id"])
         return b
 
     def after_sent(self, b: dict) -> dict:
-        if "error" in b:
+        linked = self.bank.linked
+        if "error" in b or not linked:
             return b
-        sent = self.con.execute("SELECT COALESCE(SUM(amount_pence), 0) FROM payments WHERE status = 'executed' AND source != 'seed'").fetchone()[0]
+        sent = self.con.execute("SELECT COALESCE(SUM(amount_pence), 0) FROM payments WHERE status = 'executed' AND source != 'seed' AND executed_at >= ?", (linked["since"],)).fetchone()[0]
         return {**b, "available_pence": b["available_pence"] - sent}
 
     def decide(self, payment_id: int, review: dict | None) -> dict:
