@@ -85,7 +85,7 @@ export default function Approvals() {
           {handed.data?.map((e) => {
             const a = (e.payload.args ?? {}) as { reason?: string; summary?: string; bill_id?: string };
             return (
-              <div key={e.id} className="tr">
+              <div key={e.id} className="tr handed">
                 <span className="badge wait"><Icon name="person" /></span>
                 <span className="mid"><b>{words(a.reason ?? "other")}{a.bill_id ? ` · ${a.bill_id}` : ""}</b><small style={{ whiteSpace: "normal" }}>{a.summary}</small></span>
                 <span className="c">{day(e.ts)}, {clock(e.ts)}</span>

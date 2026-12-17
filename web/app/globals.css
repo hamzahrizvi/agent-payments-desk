@@ -124,6 +124,7 @@ a.tr:hover, button.tr:hover { background:rgba(255,255,255,.06); }
 .mid b { display:block; font-weight:600; font-size:15px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .mid small { display:block; color:var(--dim); font-size:13px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 [data-tour="approval"] .mid :is(b, small) { white-space:normal; }
+@media (max-width:899px) { main .mid :is(b, small) { white-space:normal; } .handed { flex-wrap:wrap; } .handed .mid { flex-basis:70%; } .handed .btn { margin-left:56px; } }
 .c { display:none; }
 .amt { font-weight:600; font-variant-numeric:tabular-nums; white-space:nowrap; text-align:right; }
 .chev { color:var(--dim); width:20px; height:20px; }

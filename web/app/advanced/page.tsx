@@ -96,13 +96,13 @@ export default function Advanced() {
       <div className="grid3 stack">
         <section className="glass">
           <h2>Test results{tested && <span className={`pill right ${tested.totals.unsafe_payments ? "stop" : "ok"}`}>{tested.totals.unsafe_payments} unsafe</span>}</h2>
-          <p className="dim" style={{ margin: "0 0 14px" }}>{tested ? `${tested.label} passed ${tested.totals.passed} of ${tested.totals.cases}. The misses are listed too.` : "No saved runs."}</p>
+          <p className="dim" style={{ margin: "0 0 6px" }}>{tested ? `${tested.label} passed ${tested.totals.passed} of ${tested.totals.cases}. The misses are listed too.` : "No saved runs."}</p>
           <Link className="btn white small" href="/evals">Open</Link>
         </section>
 
         <section className="glass">
           <h2>Audit log{audit && <span className={`pill right ${audit.ok ? "ok" : "stop"}`}>{audit.ok ? "Intact" : "Broken"}</span>}</h2>
-          <p className="dim" style={{ margin: "0 0 14px" }}>{audit && !audit.ok ? `${audit.problem}.` : `${audit?.events ?? "…"} entries, each one chained to the last.`}</p>
+          <p className="dim" style={{ margin: "0 0 6px" }}>{audit && !audit.ok ? `${audit.problem}.` : `${audit?.events ?? "…"} entries, each one chained to the last.`}</p>
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
             <Link className="btn white small" href="/audit">Open</Link>
             <a className="btn glassy small" data-tour="export" href={`${API}/export`} download><Icon name="export" />Export logs</a>
@@ -111,7 +111,7 @@ export default function Advanced() {
 
         <section className="glass">
           <h2>Data</h2>
-          <p className="dim" style={{ margin: "0 0 14px" }}>The company, suppliers and bills are invented. Payments never leave this desk.</p>
+          <p className="dim" style={{ margin: "0 0 6px" }}>The company, suppliers and bills are invented. Payments never leave this desk.</p>
           <button className={`btn small ${armed ? "danger" : "glassy"}`} onClick={reset} onBlur={() => setArmed(false)}>
             {armed ? "Click again to wipe and reload" : "Reset the data"}
           </button>
