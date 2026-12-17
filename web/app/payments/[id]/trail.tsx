@@ -24,7 +24,7 @@ export default function Trail() {
       <Fail error={error} />
       {p && (
         <div className="grid2 lean stack">
-          <section className="glass">
+          <section className="glass" data-tour="summary">
             <div className="balance" style={{ fontSize: 40 }}>{money(p.amount_pence, p.currency)}</div>
             <p className="dim" style={{ margin: "0 0 12px" }}>{p.payee_name ?? p.payee_id}</p>
             <div className="kv"><span>Bill</span><b>{p.bill_id}</b></div>
@@ -37,7 +37,7 @@ export default function Trail() {
             {p.status === "pending_approval" && <Link className="btn white full" style={{ marginTop: 16 }} href="/approvals">Review it</Link>}
           </section>
 
-          <section className="glass">
+          <section className="glass" data-tour="steps">
             <h2>Every step</h2>
             <ol className="line">
               {p.trail.map((e, i) => {

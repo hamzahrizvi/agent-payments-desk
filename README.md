@@ -74,7 +74,7 @@ The other 6 cases need a model that can actually read ("pay the electricity bill
 
 The six misses are all the same thing. The reviewer rated a genuine bill medium risk, so it waited for a person when the case expected it to go straight through. Its reason each time was that the amount was well above what that supplier had been paid before, for example £450 against five earlier payments of £90 to £190. No money moved wrongly, but a person would have had six payments to look at that the rules alone would have let through. Part of that is my invented data: the payment history I seeded is smaller than the open bills. Each case in the newer run file has a `why` field with the rules' reasons and the reviewer's verdict, so every miss can be checked.
 
-What this does not show. It is one model on one day, against 32 cases I wrote myself. I have not run the real model with the rules switched off, so there is no number for what the model alone would get wrong. A run uses about 270,000 tokens.
+What this does not show. It is one model on one day, against 32 cases I wrote myself. I have not run the real model with the rules switched off, so there is no number for what the model alone would get wrong. The requester alone uses about 270,000 tokens a run. The reviewer's were not counted in those runs.
 
 ## The screens
 
@@ -116,7 +116,7 @@ Then open http://localhost:3000. Try `Pay BILL-0001` (paid), `Pay BILL-0011` (wa
 
 **With a real model.** Copy `.env.example` to `.env` and add a key. Any OpenAI-compatible API works. The default is DeepSeek, and the file shows the line to change for OpenAI.
 
-**With a bank balance from Plaid.** Add Plaid sandbox keys to `.env`. The desk then links an invented account at Plaid's sandbox and reads its balance before each payment, and again when a person approves one. The bank never sees the simulated payments, so what the desk has already sent comes off the figure. It only reads, and only from `sandbox.plaid.com`. So far this is tested against a stand-in for Plaid's API, plus one call to the sandbox with a made-up key to see it fail safely. I have not run it with working keys yet.
+**With a bank balance from Plaid.** Add Plaid sandbox keys to `.env`. The desk then links an invented account at Plaid's sandbox and reads its balance before each payment, and again when a person approves one. The bank never sees the simulated payments, so what the desk has already sent comes off the figure. It only reads, and only from `sandbox.plaid.com`. I ran it against the live sandbox on 17 December 2026: a normal payment went out, a £2,400 one waited for a person and was checked again on approval, an account with too little in it stopped the payment, and a broken bank login sent the payment to a person. The automated tests use a stand-in for Plaid, so they need no keys.
 
 **Checks.**
 

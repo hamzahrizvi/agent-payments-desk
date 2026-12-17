@@ -22,7 +22,7 @@ export default function Audit() {
         <Link className="round small" href="/advanced" aria-label="Back to Advanced"><Icon name="back" /></Link>
         <h1>Audit log</h1>
         {v && (
-          <span className={`pill tip-l tip-b ${v.ok ? "ok" : "stop"}`} tabIndex={0}
+          <span className={`pill tip-l tip-b ${v.ok ? "ok" : "stop"}`} tabIndex={0} data-tour="chain"
             data-tip="Each entry stores a hash of the one before it, so a changed or deleted entry breaks the chain from that point on.">
             {v.ok ? `Chain intact · ${v.events} entries` : `Chain broken at entry ${v.broken_at}`}
           </span>
@@ -31,7 +31,7 @@ export default function Audit() {
       </div>
       <Fail error={error} />
 
-      <section className="glass">
+      <section className="glass" data-tour="list">
         <div className="thead" style={{ "--cols": COLS } as React.CSSProperties}>
           <span>#</span><span>Time</span><span>Who</span><span>What</span><span>Payment</span><span className="r">Record</span>
         </div>

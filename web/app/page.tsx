@@ -34,7 +34,7 @@ export default function Home() {
       <Fail error={metrics.error} />
 
       <div className="dash">
-        <section className="hero">
+        <section className="hero" data-tour="balance">
           {waiting.length > 0 ? <span className="pill alert">{waiting.length} to approve</span> : <span className="pill live">All clear</span>}
           <div className="label">Available · GBP</div>
           <div className="balance">{m ? <Count pence={m.balance_pence} /> : "£…"}</div>
@@ -47,7 +47,7 @@ export default function Home() {
           </div>
         </section>
 
-        <section className="glass">
+        <section className="glass" data-tour="needs">
           <h2>Needs approval<Link className="chip small right" href="/approvals">See all</Link></h2>
           {waiting.slice(0, 3).map((p, i) => (
             <Link key={p.id} href="/approvals" className="tr" style={{ "--i": i } as React.CSSProperties}>

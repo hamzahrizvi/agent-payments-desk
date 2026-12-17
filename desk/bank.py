@@ -14,7 +14,8 @@ import httpx
 from .model import load_env
 
 BASE = "https://sandbox.plaid.com"
-# An invented business account at Plaid's sandbox copy of Barclays. Same opening balance as the desk's own ledger.
+# An invented business account at Plaid's sandbox copy of Barclays, opened with the same balance as the desk's own ledger.
+# Plaid adds a few made-up pending card payments to each new account, so the available figure often starts a little lower.
 INSTITUTION = "ins_59"
 ACCOUNT = {"override_accounts": [{
     "type": "depository", "subtype": "checking", "starting_balance": 25000.0, "currency": "GBP",

@@ -123,7 +123,7 @@ export function describeEvent(e: DeskEvent): Step {
     case "review":
       return String(p.summary).startsWith("Stand-in")
         ? { tone: "ok", title: "Second review", detail: "Offline, so the rules decide alone" }
-        : { tone: p.risk === "low" ? "ok" : "wait", title: "Second review", detail: `${p.risk} risk. ${p.summary}` };
+        : { tone: p.risk === "low" ? "ok" : "wait", title: "Second review", detail: `${words(String(p.risk))} risk. ${p.summary}` };
     case "review_failed": return { tone: "wait", title: "Second review", detail: "No answer, so a person decides" };
     case "balance_checked": return { tone: "ok", title: "Checked the bank", detail: `${money(Number(p.available_pence))} available · ${p.source}` };
     case "balance_failed": return { tone: "wait", title: "Checked the bank", detail: "No answer, so a person decides" };

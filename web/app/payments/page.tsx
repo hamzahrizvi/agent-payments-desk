@@ -32,7 +32,7 @@ export default function Payments() {
       </div>
       <Fail error={error} />
 
-      <section className="glass">
+      <section className="glass" data-tour="list">
         <div className="thead" style={{ "--cols": COLS } as React.CSSProperties}>
           <span /><span>Supplier</span><span>Bill</span><span>Asked by</span><span>When</span><span>State</span><span className="r">Amount</span><span />
         </div>

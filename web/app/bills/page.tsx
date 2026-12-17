@@ -37,12 +37,12 @@ export default function Bills() {
       </div>
       <Fail error={error} />
 
-      <section className="glass">
+      <section className="glass" data-tour="list">
         <div className="thead" style={{ "--cols": COLS } as React.CSSProperties}>
           <span /><span>Supplier</span><span>Invoice</span><span>Due</span><span>State</span><span className="r">Amount</span><span />
         </div>
         {rows.map((b, i) => (
-          <div key={b.id} className="tr cols" style={{ "--cols": COLS, "--i": i, cursor: "pointer" } as React.CSSProperties} onClick={() => setOpen(b.id)}>
+          <div key={b.id} data-tour={i === 0 ? "row" : undefined} className="tr cols" style={{ "--cols": COLS, "--i": i, cursor: "pointer" } as React.CSSProperties} onClick={() => setOpen(b.id)}>
             <Avatar name={b.supplier_name} tone={STATUS[billState(b)]?.tone} />
             <button className="mid" style={{ textAlign: "left" }} aria-label={`Open ${b.id}, ${b.supplier_name}`}>
               <b>{b.supplier_name}</b><small>{b.id} · {payable(b) ? `due ${day(b.due_date)}` : STATUS[billState(b)]?.label}</small>

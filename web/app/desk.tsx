@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { createContext, ReactNode, useCallback, useContext, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { api, Bill, describeEvent, money, payable, RunResult, STATUS } from "@/lib/desk";
+import { About } from "./about";
 import { Icon } from "./icons";
 import { Sheet, useApi } from "./ui";
 
@@ -12,6 +13,7 @@ type Ctx = {
   q: string; setQ: (s: string) => void;           // the search box in the top bar
   ask: (instruction?: string) => void;            // open the agent sheet, and start straight away if given an instruction
   me: Me; editMe: () => void;                     // whose name goes on an approval
+  about: () => void;                              // what the desk is, and the guided tours
 };
 
 const DeskContext = createContext<Ctx | null>(null);
@@ -41,6 +43,7 @@ export function DeskProvider({ children }: { children: ReactNode }) {
   const [q, setQ] = useState("");
   const [asking, setAsking] = useState<{ n: number; job: Job | null } | null>(null);
   const [profile, setProfile] = useState(false);
+  const [abouting, setAbouting] = useState(false);
   const raw = useSyncExternalStore(watch, () => localStorage.getItem(KEY) ?? DEFAULT, () => DEFAULT);
   const me = useMemo(() => parseMe(raw), [raw]);
   const bump = useCallback(() => setTick((n) => n + 1), []);
@@ -49,12 +52,14 @@ export function DeskProvider({ children }: { children: ReactNode }) {
     setAsking((a) => ({ n: (a?.n ?? 0) + 1, job }));
   }, []);
   const editMe = useCallback(() => setProfile(true), []);
-  const value = useMemo(() => ({ tick, bump, q, setQ, ask, me, editMe }), [tick, bump, q, ask, me, editMe]);
+  const about = useCallback(() => setAbouting(true), []);
+  const value = useMemo(() => ({ tick, bump, q, setQ, ask, me, editMe, about }), [tick, bump, q, ask, me, editMe, about]);
 
   return (
     <DeskContext.Provider value={value}>
       {children}
       {asking && <AgentSheet key={asking.n} first={asking.job} tick={tick} onDone={bump} onClose={() => setAsking(null)} />}
+      {abouting && <About onClose={() => setAbouting(false)} />}
       {profile && <ProfileSheet me={me} onClose={() => setProfile(false)} />}
     </DeskContext.Provider>
   );

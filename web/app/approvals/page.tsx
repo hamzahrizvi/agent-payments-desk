@@ -33,7 +33,7 @@ export default function Approvals() {
     <>
       <div className="head">
         <h1>Approvals</h1>
-        <button className="chip tip-l tip-b" onClick={editMe} data-tip="Your name goes on every decision"><Icon name="person" />{me.name}</button>
+        <button className="chip tip-l tip-b" data-tour="me" onClick={editMe} data-tip="Your name goes on every decision"><Icon name="person" />{me.name}</button>
       </div>
       <Fail error={pending.error ?? error} />
 
@@ -51,7 +51,7 @@ export default function Approvals() {
       )}
       <div className="grid2 stack">
         {pending.data?.map((p) => (
-          <section key={p.id} className="glass">
+          <section key={p.id} className="glass" data-tour="approval">
             <div className="tr" style={{ padding: 0 }}>
               <Avatar name={p.payee_name ?? p.payee_id} tone="wait" />
               <span className="mid"><b>{p.payee_name ?? p.payee_id}</b><small>{p.bill_id} · {ASKER[p.source] ?? p.source} · {day(p.created_at)}, {clock(p.created_at)}</small></span>
@@ -61,7 +61,7 @@ export default function Approvals() {
             <label className="sr" htmlFor={`note-${p.id}`}>Note for {p.bill_id}</label>
             <input id={`note-${p.id}`} className="field" style={{ marginTop: 12 }} maxLength={300} placeholder="What you checked (optional)"
               value={notes[p.id] ?? ""} onChange={(e) => setNotes({ ...notes, [p.id]: e.target.value })} />
-            <div style={{ display: "flex", gap: 10, marginTop: 12, flexWrap: "wrap" }}>
+            <div data-tour="decide" style={{ display: "flex", gap: 10, marginTop: 12, flexWrap: "wrap" }}>
               <button className="btn white" disabled={busy === p.id} onClick={() => decide(p, "approve")}>Approve and pay</button>
               <button className="btn glassy" disabled={busy === p.id} onClick={() => decide(p, "reject")}>Reject</button>
               <Link className="round small tip-l" style={{ marginLeft: "auto", alignSelf: "center" }} href={`/payments/${p.id}`} aria-label="Every step" data-tip="Every step"><Icon name="chevron" /></Link>

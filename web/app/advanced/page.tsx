@@ -31,7 +31,7 @@ export default function Advanced() {
       <Fail error={policy.error} />
 
       <div className="grid2 stack">
-        <section className="glass rules-card">
+        <section className="glass rules-card" data-tour="rules">
           <h2>Rules<span className="right dim d-only" style={{ fontSize: 13, fontWeight: 400 }}>Plain code. Hover for the detail.</span></h2>
           <div className="rules">
             {policy.data?.rules.map((r) => (
@@ -47,7 +47,7 @@ export default function Advanced() {
         </section>
 
         <div className="col">
-          <section className="glass">
+          <section className="glass" data-tour="connections">
             <h2>Connections</h2>
             <div className="tr">
               <span className="badge"><Icon name="spark" /></span>
@@ -90,7 +90,7 @@ export default function Advanced() {
           <p className="dim" style={{ margin: "0 0 14px" }}>{audit?.events ?? "…"} entries, each one chained to the last.</p>
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
             <Link className="btn white small" href="/audit">Open</Link>
-            <a className="btn glassy small" href={`${API}/export`} download><Icon name="export" />Export logs</a>
+            <a className="btn glassy small" data-tour="export" href={`${API}/export`} download><Icon name="export" />Export logs</a>
           </div>
         </section>
 

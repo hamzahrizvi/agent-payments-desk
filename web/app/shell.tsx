@@ -23,13 +23,13 @@ const initials = (name: string) => name.split(/\s+/).filter(Boolean).slice(0, 2)
 function Frame({ children }: { children: ReactNode }) {
   const path = usePathname();
   const router = useRouter();
-  const { tick, bump, q, setQ, ask, me, editMe } = useDesk();
+  const { tick, bump, q, setQ, ask, me, editMe, about } = useDesk();
   const [spin, setSpin] = useState(false);
   const waiting = useApi<Metrics>("/metrics", tick).data?.payments.pending_approval ?? 0;
   const on = (href: string) => (href === "/" ? path === "/" : path.startsWith(href) || (href === "/advanced" && path.startsWith("/audit")));
   const here = [...NAV, DEV].find((n) => on(n.href))?.label ?? "Home";
   const item = (n: typeof DEV) => (
-    <Link key={n.href} href={n.href} className={on(n.href) ? "on" : undefined} aria-current={on(n.href) ? "page" : undefined}>
+    <Link key={n.href} href={n.href} data-tour={`nav-${n.label.toLowerCase()}`} className={on(n.href) ? "on" : undefined} aria-current={on(n.href) ? "page" : undefined}>
       <Icon name={n.icon} />{n.label}
       {n.href === "/approvals" && waiting > 0 && <span className="count" aria-label={`${waiting} waiting`}>{waiting}</span>}
     </Link>
@@ -38,21 +38,22 @@ function Frame({ children }: { children: ReactNode }) {
   return (
     <>
       <header className="top">
+        <button className="round m-only" onClick={about} aria-label="About"><Icon name="info" /></button>
         <button className="avatar m-only" onClick={editMe} aria-label="Profile">{initials(me.name)}</button>
         <span className="page d-only">{here}</span>
         <label className="search">
           <Icon name="search" />
-          <input type="search" value={q} placeholder="Search bills and suppliers" aria-label="Search bills and suppliers" autoComplete="off"
+          <input type="search" value={q} placeholder="Search" aria-label="Search bills and suppliers" autoComplete="off"
             onChange={(e) => setQ(e.target.value)}
             onKeyDown={(e) => { if (e.key === "Enter" && !LISTS.some((l) => path.startsWith(l))) router.push("/bills"); }} />
         </label>
         <button className={`round tip-b ${spin ? "busy" : ""}`} data-tip="Refresh" aria-label="Refresh"
           onClick={() => { bump(); setSpin(true); setTimeout(() => setSpin(false), 900); }}><Icon name="refresh" /></button>
-        <button className="round add" onClick={() => ask()} aria-label="Ask the agent"><Icon name="spark" /><span className="d-only">Ask the agent</span></button>
+        <button className="round add" data-tour="ask" onClick={() => ask()} aria-label="Ask the agent"><Icon name="spark" /><span className="d-only">Ask the agent</span></button>
       </header>
 
       <aside className="side">
-        <Link href="/" className="brand d-only"><i />Payments Desk</Link>
+        <div className="brand-row d-only"><Link href="/" className="brand"><i />Payments Desk</Link><button className="chip small" onClick={about}>About</button></div>
         <nav className="nav" aria-label="Sections">
           {NAV.map(item)}
           <div className="nav-label d-only">Developer</div>

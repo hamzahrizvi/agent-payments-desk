@@ -19,7 +19,7 @@ export default function Suppliers() {
         <span className="chip tip-l tip-b" data-tip="Only people can add or change a supplier. The agent has no tool for it." tabIndex={0}>Agent: read only</span>
       </div>
       <Fail error={error} />
-      <section className="glass">
+      <section className="glass" data-tour="list">
         <div className="thead" style={{ "--cols": COLS } as React.CSSProperties}>
           <span /><span>Supplier</span><span>Bank on record</span><span>Status</span><span className="r">Open bills</span><span className="r">Paid</span><span className="r">Total paid</span><span className="r">Last paid</span>
         </div>
