@@ -155,8 +155,8 @@ def test_a_reset_is_the_first_line_of_the_new_log(client):           # last: it 
     before = client.get("/audit/verify").json()["events"]
     client.post("/reset", json={"by": "Sam Okafor"})
     log = client.get("/audit").json()
-    assert [e["type"] for e in log["events"]] == ["paused", "data_reset"]         # still paused from the test above, so it stays paused
-    assert log["events"][1]["payload"]["entries_removed"] == before
+    assert [e["type"] for e in log["events"]][-2:] == ["paused", "data_reset"]         # still paused from the test above, so it stays paused
+    assert log["events"][-1]["payload"]["entries_removed"] == before
     assert log["verify"]["ok"]
 
 
@@ -178,3 +178,16 @@ def test_a_person_connects_expires_and_disconnects_over_http_and_it_is_logged(cl
     log = client.get("/audit").json()
     assert [e["type"] for e in log["events"]][:4] == ["bank_disconnected", "bank_reconnected", "bank_expired", "bank_connected"]
     assert "secret" not in json.dumps(log) and "public-sandbox" not in json.dumps(log)
+
+
+def test_a_reset_leaves_payments_to_approve_and_bills_to_ask_for(client):
+    client.post("/pause", json={"on": False, "by": "Sam Okafor"})          # a test above left it paused, and a reset keeps that
+    assert client.post("/reset", json={"by": "Sam Okafor"}).json() == {"ok": True, "waiting": 3}
+    waiting = client.get("/payments").json()
+    assert {(p["bill_id"], p["status"]) for p in waiting} == {(b, "pending_approval") for b in ("BILL-0008", "BILL-0011", "BILL-0017")}
+    assert client.get("/audit/verify").json()["ok"]
+    paid = client.post("/runs", json={"instruction": "Pay BILL-0001"}).json()["payments"][0]
+    held = client.post("/runs", json={"instruction": "Pay BILL-0013"}).json()["payments"][0]
+    assert (paid["status"], held["status"]) == ("executed", "pending_approval")
+    big = next(p for p in waiting if p["bill_id"] == "BILL-0011")
+    assert client.post(f"/payments/{big['id']}/approve", json={"by": "Sam Okafor"}).json()["status"] == "executed"

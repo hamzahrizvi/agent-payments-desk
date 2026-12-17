@@ -15,15 +15,19 @@ export default function Advanced() {
   const tested = latestRuns(useApi<EvalRun[]>("/evals", tick).data ?? [])[0];
   const paused = metrics.data?.paused.on ?? false;
   const [armed, setArmed] = useState(false);
+  const [reset, setReset] = useState<"" | "busy" | "done">("");
+  const [failed, setFailed] = useState<string | null>(null);
   const audit = metrics.data?.audit;
   const model = policy.data?.model ?? "";
   const offline = model.startsWith("offline");
   const limit = (k: string) => money(Number(policy.data?.limits[k] ?? 0));
 
-  async function reset() {
+  async function startOver() {
     if (!armed) return setArmed(true);
-    await api("/reset", { by: me.name });
     setArmed(false);
+    setFailed(null);
+    setReset("busy");
+    try { await api("/reset", { by: me.name }); setReset("done"); } catch (e) { setReset(""); setFailed((e as Error).message); }
     bump();
   }
 
@@ -111,10 +115,14 @@ export default function Advanced() {
 
         <section className="glass">
           <h2>Data</h2>
-          <p className="dim" style={{ margin: "0 0 6px" }}>The company, suppliers and bills are invented. Payments never leave this desk.</p>
-          <button className={`btn small ${armed ? "danger" : "glassy"}`} onClick={reset} onBlur={() => setArmed(false)}>
-            {armed ? "Click again to wipe and reload" : "Reset the data"}
-          </button>
+          <p className="dim" style={{ margin: "0 0 6px" }}>{reset === "done" ? "Ready. 3 payments are waiting for you." : "Start over with 3 payments to approve and the rest to ask for. All of it is invented."}</p>
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+            <button className={`btn small ${armed ? "danger" : "glassy"}`} disabled={reset === "busy"} onClick={startOver} onBlur={() => setArmed(false)}>
+              {reset === "busy" ? "Setting up…" : armed ? "Click again to wipe and reload" : "Reset the data"}
+            </button>
+            {reset === "done" && <Link className="btn white small" href="/approvals">Approvals</Link>}
+          </div>
+          {failed && <p className="dim" role="alert" style={{ margin: "8px 0 0" }}>{failed}</p>}
         </section>
       </div>
     </>

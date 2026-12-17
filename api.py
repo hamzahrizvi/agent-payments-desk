@@ -395,9 +395,16 @@ def export():
     return Response(buf.getvalue(), media_type="application/zip", headers={"content-disposition": 'attachment; filename="payments-desk-logs.zip"'})
 
 
+# What waits for a person after a reset: one just over the approval limit, a large one, and new bank details. The newest
+# shows first on Approvals, so the one worth talking about goes last. The rules
+# hold all three whatever the reviewer says, so none of them can be paid by the reset itself.
+WAITING = ["BILL-0017", "BILL-0011", "BILL-0008"]
+
+
 @app.post("/reset")
 def reset_demo(body: ByIn):
-    """Wipe and reload the invented data. Demo only. The new log opens by saying what it replaced."""
+    """Wipe and reload the invented data, then ask for a few payments so there is something to approve. They come in as
+    an outside agent's requests, through the same review and rules as any other. The log opens by saying what it replaced."""
     with lock:
         if model.thinking:
             raise HTTPException(409, "The agent is still working. Try again when it has finished.")
@@ -408,4 +415,7 @@ def reset_demo(body: ByIn):
         audit.log(con, f"human:{body.by}", "data_reset", before)
         if stop["on"]:                      # a reset must not quietly switch automatic payments back on
             tb.set_paused(True, stop["by"])
-    return {"ok": True}
+        for b in [dict(con.execute("SELECT * FROM bills WHERE id = ?", (i,)).fetchone()) for i in WAITING]:
+            submit_direct({"bill_id": b["id"], "payee_id": b["payee_id"], "amount_pence": b["amount_pence"], "currency": b["currency"],
+                           "reason": f"Invoice {b['invoice_no']} is due.", "idempotency_key": f"reset-{b['id']}"}, model, tb)
+    return {"ok": True, "waiting": len(WAITING)}
