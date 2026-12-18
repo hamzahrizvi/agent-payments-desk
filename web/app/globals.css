@@ -55,6 +55,7 @@ input, textarea, select { font:inherit; }
 /* a status shown as a small icon: the word is on hover */
 .state { flex:none; width:28px; height:28px; display:inline-grid; place-items:center; color:var(--dim); }
 .state .ic { width:20px; height:20px; }
+.glass h2 .state { height:22px; }
 .state.ok { color:var(--good); } .state.wait { color:var(--amber); } .state.stop { color:var(--bad); }
 .round:disabled { opacity:.35; cursor:default; }
 
@@ -131,7 +132,7 @@ button.chip:hover, a.chip:hover { background:rgba(255,255,255,.26); }
 a.tr:hover, button.tr:hover { background:rgba(255,255,255,.06); }
 .badge { flex:none; width:44px; height:44px; border-radius:50%; display:grid; place-items:center; background:var(--soft); font-weight:600; font-size:16px; }
 .badge .ic { width:21px; height:21px; }
-.badge.ok { background:rgba(124,240,180,.18); color:var(--good); } .badge.wait { background:rgba(255,210,122,.18); color:var(--amber); } .badge.stop { background:rgba(255,154,168,.18); color:var(--bad); }
+.badge.ok { background:none; box-shadow:inset 0 0 0 1px rgba(124,240,180,.5); color:var(--good); } .badge.wait { background:none; box-shadow:inset 0 0 0 1px rgba(255,210,122,.5); color:var(--amber); } .badge.stop { background:none; box-shadow:inset 0 0 0 1px rgba(255,154,168,.5); color:var(--bad); }
 .mid { flex:1; min-width:0; }
 .mid b { display:block; font-weight:600; font-size:15px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .mid small { display:block; color:var(--dim); font-size:13px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }

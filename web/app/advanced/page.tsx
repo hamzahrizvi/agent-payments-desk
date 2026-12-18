@@ -5,7 +5,7 @@ import { useRef, useState } from "react";
 import { API, api, Bank, EvalRun, latestRuns, Metrics, money, Policy, RULES, WhatIf } from "@/lib/desk";
 import { useDesk } from "../desk";
 import { Icon } from "../icons";
-import { Fail, Sheet, useApi, Hold, Switch } from "../ui";
+import { Fail, Sheet, State, useApi, Hold, Switch } from "../ui";
 
 export default function Advanced() {
   const { tick, bump, me, bank: openBank } = useDesk();
@@ -50,9 +50,9 @@ export default function Advanced() {
         <section className="glass rules-card" data-tour="rules">
           <h2>
             <span className="tip-r" tabIndex={0} data-tip="Plain code, not AI. Hover a rule for the detail.">Rules</span>
-            <span className="right" style={{ display: "inline-flex", gap: 6 }}>
-              <span className="pill stop tip-l" tabIndex={0} data-tip="A red rule stops the payment. Nobody can approve it.">Stops</span>
-              <span className="pill wait tip-l" tabIndex={0} data-tip="An amber rule sends the payment to a person.">Asks a person</span>
+            <span className="right" style={{ display: "inline-flex" }}>
+              <State icon="block" tone="stop" says="Red stops the payment. Nobody can approve it." />
+              <State icon="person" tone="wait" says="Amber sends the payment to a person." />
             </span>
           </h2>
           <div className="rules">
@@ -71,27 +71,23 @@ export default function Advanced() {
             <div className="tr">
               <span className="badge"><Icon name="spark" /></span>
               <span className="mid"><b>Agent model</b><small>{offline ? "Built-in test agent" : model}</small></span>
-              <span className={`pill tip-l ${offline ? "wait" : "live"}`} tabIndex={0}
-                data-tip={offline ? "No model key is set. The built-in agent does whatever an invoice tells it, to test the rules." : "Requests and second reviews run on this model."}>
-                {offline ? "Offline" : "Active"}
-              </span>
+              <State icon={offline ? "clock" : "check"} tone={offline ? "wait" : "ok"}
+                says={offline ? "Offline. No model key is set, so the built-in agent does whatever an invoice tells it, to test the rules." : "Active. Requests and second reviews run on this model."} />
             </div>
             <div className="tr">
               <span className="badge"><Icon name="bank" /></span>
               <span className="mid"><b>Bank</b><small>{!bank.data ? "Asking the bank…" : !bank.data.source ? "Built-in ledger" : bank.data.error ? bank.data.bank : `${bank.data.bank} · ${money(bank.data.available_pence ?? 0)}`}</small></span>
               <button className="chip small" data-tour="bank" onClick={openBank}>{bank.data?.source ? "Manage" : "Connect"}</button>
               {bank.data?.source && (
-                <span className={`pill tip-l ${bank.data.error ? "wait" : "live"}`} tabIndex={0}
-                  data-tip={bank.data.error ? `The bank did not answer (${bank.data.error}). Every payment goes to a person until it does.`
-                    : "The live balance is read before each payment. The payment itself is still simulated."}>
-                  {bank.data.error ? "No answer" : "Active"}
-                </span>
+                <State icon={bank.data.error ? "warning" : "check"} tone={bank.data.error ? "wait" : "ok"}
+                  says={bank.data.error ? `No answer (${bank.data.error}). Every payment goes to a person until the bank answers.`
+                    : "Active. The live balance is read before each payment. The payment itself is still simulated."} />
               )}
             </div>
             <div className="tr">
               <span className="badge"><Icon name="link" /></span>
               <span className="mid"><b>MCP server</b><small>3 tools, none approves</small></span>
-              <span className="pill tip-l" tabIndex={0} data-tip="Lets another agent, such as Claude Desktop, ask this desk for a payment.">Ready</span>
+              <State icon="check" tone="ok" says="Ready. Lets another agent, such as Claude Desktop, ask this desk for a payment." />
             </div>
           </section>
           <section className="glass">
@@ -135,19 +131,19 @@ export default function Advanced() {
 
       <div className="grid4 stack">
         <section className="glass" data-tour="monitor">
-          <h2>Monitoring{metrics.data && <span className={`pill right ${paused ? "wait" : "live"}`}>{paused ? "Paused" : "Live"}</span>}</h2>
+          <h2>Monitoring{metrics.data && <span className="right"><State icon={paused ? "pause" : "check"} tone={paused ? "wait" : "ok"} says={paused ? "Paused" : "Live"} /></span>}</h2>
           <p className="dim blurb" style={{ margin: "0 0 6px" }}>Agents, people and rules, read from the log.</p>
           <Link className="btn white small" href="/monitor">Open</Link>
         </section>
 
         <section className="glass">
-          <h2>Test results{tested && <span className={`pill right ${tested.totals.unsafe_payments ? "stop" : "ok"}`}>{tested.totals.unsafe_payments} unsafe</span>}</h2>
+          <h2>Test results{tested && <span className="right"><State icon={tested.totals.unsafe_payments ? "warning" : "shield"} tone={tested.totals.unsafe_payments ? "stop" : "ok"} says={`${tested.totals.unsafe_payments} unsafe payments`} /></span>}</h2>
           <p className="dim blurb" style={{ margin: "0 0 6px" }}>{tested ? `${tested.label} passed ${tested.totals.passed} of ${tested.totals.cases}. Misses listed too.` : "No saved runs."}</p>
           <Link className="btn white small" href="/evals">Open</Link>
         </section>
 
         <section className="glass">
-          <h2>Audit log{audit && <span className={`pill right ${audit.ok ? "ok" : "stop"}`}>{audit.ok ? "Intact" : "Broken"}</span>}</h2>
+          <h2>Audit log{audit && <span className="right"><State icon={audit.ok ? "check" : "warning"} tone={audit.ok ? "ok" : "stop"} says={audit.ok ? "Intact, every entry chained to the last" : "Broken"} /></span>}</h2>
           <p className="dim blurb" style={{ margin: "0 0 6px" }}>{audit && !audit.ok ? `${audit.problem}.` : `${audit?.events ?? "…"} entries, each one chained to the last.`}</p>
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
             <Link className="btn white small" href="/audit">Open</Link>
