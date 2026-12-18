@@ -19,7 +19,7 @@ export default function Monitoring() {
   // ponytail: three fixed thresholds checked when the page loads, shown here only. Nothing is sent anywhere.
   const checks = m ? [
     { ok: m.audit.ok, name: "Audit log", says: m.audit.ok ? `${m.audit.events} entries, chain intact` : m.audit.problem ?? "Broken" },
-    { ok: !m.requests || m.stopped / m.requests <= STOP_SHARE, name: "Stopped by rules", says: `${share(m.stopped, m.requests)} of requests, look above ${STOP_SHARE * 100}%` },
+    { ok: !m.requests || m.stopped / m.requests <= STOP_SHARE, name: "Stopped", says: `${share(m.stopped, m.requests)} of requests, look above ${STOP_SHARE * 100}%` },
     { ok: (m.runs.ms_p95 ?? 0) <= SLOW_MS, name: "Slowest runs", says: `${secs(m.runs.ms_p95)}, look above ${SLOW_MS / 1000} s` },
     { ok: !!m.pause_last_tested, name: "Pause switch", says: m.pause_last_tested ? `Last used ${day(m.pause_last_tested)}` : "Not tried since the reset" },
   ] : [];
@@ -66,7 +66,7 @@ export default function Monitoring() {
               <h2>People<span className="right dim d-only blurb" style={{ fontSize: 13, fontWeight: 400 }}>Is the approval step doing anything</span></h2>
               <div className="kv"><span>Approved</span><b>{m.people.approved}</b></div>
               <div className="kv"><span>Rejected</span><b>{m.people.rejected}</b></div>
-              <div className="kv"><span>Typical time to decide</span><b>{waited(m.people.median_seconds)}</b></div>
+              <div className="kv"><span>Time to decide</span><b>{waited(m.people.median_seconds)}</b></div>
               <div className="kv">
                 <span className="tip-r" tabIndex={0} data-tip="If people approve everything the reviewer flags, the approval is a rubber stamp. If they reject nearly all of it, the reviewer is right and could be trusted more.">Flagged, then approved</span>
                 <b>{m.people.flagged ? `${m.people.flagged_then_approved} of ${m.people.flagged}` : "None flagged yet"}</b>
@@ -88,9 +88,9 @@ export default function Monitoring() {
               <h2>Speed and cost</h2>
               <div className="kv"><span>Agent runs</span><b>{m.runs.n}</b></div>
               <div className="kv"><span>Typical run</span><b>{secs(m.runs.ms_median)}</b></div>
-              <div className="kv"><span>Slowest runs (95th)</span><b>{secs(m.runs.ms_p95)}</b></div>
-              <div className="kv"><span>Tokens, typical run</span><b>{(m.runs.tokens_median ?? 0).toLocaleString("en-GB")}</b></div>
-              <div className="kv"><span>Tokens, all runs</span><b>{m.runs.tokens_total.toLocaleString("en-GB")}</b></div>
+              <div className="kv"><span className="tip-r" tabIndex={0} data-tip="95 in 100 runs finish faster than this">Slowest runs</span><b>{secs(m.runs.ms_p95)}</b></div>
+              <div className="kv"><span>Tokens a run</span><b>{(m.runs.tokens_median ?? 0).toLocaleString("en-GB")}</b></div>
+              <div className="kv"><span>Tokens in all</span><b>{m.runs.tokens_total.toLocaleString("en-GB")}</b></div>
             </section>
             <section className="glass" data-tour="checks">
               <h2>Checks<span className="right dim d-only blurb" style={{ fontSize: 13, fontWeight: 400 }}>Shown here only</span></h2>

@@ -115,7 +115,7 @@ function Frame({ children }: { children: ReactNode }) {
   const on = (href: string) => (href === "/" ? path === "/" : path.startsWith(href) || (href === "/advanced" && (path.startsWith("/audit") || path.startsWith("/evals") || path.startsWith("/monitor"))));
   const here = NAV.find((n) => on(n.href))?.label ?? "Home";
   const item = (n: typeof DEV) => (
-    <Link key={n.href} href={n.href} data-tour={`nav-${n.label.toLowerCase()}`} className={on(n.href) ? "on" : undefined} aria-current={on(n.href) ? "page" : undefined}>
+    <Link key={n.href} href={n.href} title={n.label} data-tour={`nav-${n.label.toLowerCase()}`} className={on(n.href) ? "on" : undefined} aria-current={on(n.href) ? "page" : undefined}>
       <Icon name={n.icon} />{n.label}
       {n.href === "/approvals" && waiting > 0 && <span className="count" aria-label={`${waiting} waiting`}>{waiting}</span>}
     </Link>

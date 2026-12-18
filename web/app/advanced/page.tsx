@@ -50,7 +50,10 @@ export default function Advanced() {
         <section className="glass rules-card" data-tour="rules">
           <h2>
             <span className="tip-r" tabIndex={0} data-tip="Plain code, not AI. Hover a rule for the detail.">Rules</span>
-            <span className="right dim" style={{ fontSize: 13, fontWeight: 400 }}><span className="pill stop">Red</span> stops it. <span className="pill wait">Amber</span> asks a person.</span>
+            <span className="right" style={{ display: "inline-flex", gap: 6 }}>
+              <span className="pill stop tip-l" tabIndex={0} data-tip="A red rule stops the payment. Nobody can approve it.">Stops</span>
+              <span className="pill wait tip-l" tabIndex={0} data-tip="An amber rule sends the payment to a person.">Asks a person</span>
+            </span>
           </h2>
           <div className="rules">
             {policy.data?.rules.filter((r) => r.id !== "paused").map((r) => (

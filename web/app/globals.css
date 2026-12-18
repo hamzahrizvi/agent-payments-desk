@@ -1,5 +1,5 @@
 /* Same look as my Plaid app (Rizvi Finance): navy to indigo, rolling dot field, glass cards, white sheets.
-   Under 900px it behaves like a phone app with a floating bottom bar. From 900px it is a desktop app with a sidebar. */
+   Under 600px it behaves like a phone app with a floating bottom bar. From 600px it is a desktop app with a sidebar. */
 :root {
   --navy:#00172e; --aqua:#5ee6ff; --cyan:#ccf8ff; --dim:#a9c6ea; --good:#7cf0b4; --bad:#ff9aa8; --amber:#ffd27a; --warn:#c8102e;
   --glass:rgba(11,26,74,.32); --stroke:rgba(255,255,255,.14); --soft:rgba(255,255,255,.17); --well:rgba(0,0,0,.22);
@@ -21,8 +21,8 @@ input, textarea, select { font:inherit; }
 :focus-visible { outline:2px solid var(--aqua); outline-offset:3px; }
 .ic { width:24px; height:24px; fill:currentColor; flex:none; }
 .sr { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
-@media (max-width:899px) { .d-only { display:none !important; } }
-@media (min-width:900px) { .m-only { display:none !important; } }
+@media (max-width:599px) { .d-only { display:none !important; } }
+@media (min-width:600px) { .m-only { display:none !important; } }
 
 @keyframes rise { from { opacity:0; transform:translateY(12px); } }
 @keyframes spin { to { transform:rotate(360deg); } }
@@ -131,7 +131,7 @@ a.tr:hover, button.tr:hover { background:rgba(255,255,255,.06); }
 .mid b { display:block; font-weight:600; font-size:15px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .mid small { display:block; color:var(--dim); font-size:13px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 [data-tour="approval"] .mid :is(b, small) { white-space:normal; }
-@media (max-width:899px) { main .mid :is(b, small) { white-space:normal; } .handed { flex-wrap:wrap; } .handed .mid { flex-basis:70%; } .handed .btn { margin-left:56px; } }
+@media (max-width:599px) { main .mid :is(b, small) { white-space:normal; } .handed { flex-wrap:wrap; } .handed .mid { flex-basis:70%; } .handed .btn { margin-left:56px; } }
 .c { display:none; }
 .amt { font-weight:600; font-variant-numeric:tabular-nums; white-space:nowrap; text-align:right; }
 .chev { color:var(--dim); width:20px; height:20px; }
@@ -171,7 +171,7 @@ a.tr:hover, button.tr:hover { background:rgba(255,255,255,.06); }
 .rules-card { display:flex; flex-direction:column; }
 .rules { display:grid; grid-template-columns:repeat(4, 1fr); gap:10px; flex:1; }
 .rules .tile-btn { justify-content:center; }
-@media (max-width:899px) {
+@media (max-width:599px) {
   .rules { grid-template-columns:1fr 1fr; }
   .rules .tile-btn { flex-direction:row; justify-content:flex-start; padding:10px; text-align:left; }
 }
@@ -264,10 +264,10 @@ dialog.tour::backdrop { background:none; }
 .tour-foot { display:flex; align-items:center; gap:8px; }
 .dots { flex:1; display:flex; gap:5px; }
 .dots i { width:6px; height:6px; border-radius:6px; background:#cfd7e2; transition:width .3s var(--ease), background .3s; } .dots i.on { width:18px; background:#0a54c4; }
-@media (max-width:899px) { .top { gap:8px; } .top .round, .top .avatar { width:44px; height:44px; } .top .search { height:44px; padding:0 12px; } }
+@media (max-width:599px) { .top { gap:8px; } .top .round, .top .avatar { width:44px; height:44px; } .top .search { height:44px; padding:0 12px; } }
 
 /* ---------- desktop ---------- */
-@media (min-width:900px) {
+@media (min-width:600px) {
   .side { display:flex; flex-direction:column; position:fixed; top:0; bottom:0; left:0; width:var(--side); z-index:6; padding:22px 14px 18px;
           background:rgba(3,10,32,.78); border-right:1px solid var(--stroke); backdrop-filter:blur(14px); -webkit-backdrop-filter:blur(14px); }
   .brand-row { display:flex; align-items:center; justify-content:space-between; gap:8px; padding:4px 0 16px 12px; }
@@ -348,17 +348,17 @@ a.tr:hover .badge, button.tr:hover .badge, .tr.cols:hover .badge { transform:sca
 .glass { transition:border-color .3s; }
 .glass:hover { border-color:rgba(255,255,255,.24); }
 /* rule tiles: the outer columns hang their bubble inwards. Four across on a desktop, two on a phone. */
-@media (min-width:900px) {
+@media (min-width:600px) {
   .rules > :is(:nth-child(4n+1), :nth-child(4n+2))[data-tip]::after { left:0; transform:translateY(6px); }
   .rules > :is(:nth-child(4n+3), :nth-child(4n))[data-tip]::after { left:auto; right:0; transform:translateY(6px); }
   .rules > [data-tip]:is(:hover, :focus-visible)::after { transform:none !important; }
 }
-@media (max-width:899px) {
+@media (max-width:599px) {
   .rules > :nth-child(2n+1)[data-tip]::after { left:0; transform:translateY(6px); }
   .rules > :nth-child(2n)[data-tip]::after { left:auto; right:0; transform:translateY(6px); }
   .rules > :nth-child(2n+1)[data-tip]:hover::after, .rules > :nth-child(2n+1)[data-tip]:focus-visible::after, .rules > :nth-child(2n)[data-tip]:hover::after, .rules > :nth-child(2n)[data-tip]:focus-visible::after { transform:none; }
 }
-@media (max-width:899px) { [data-tip]::after { max-width:200px; } }
+@media (max-width:599px) { [data-tip]::after { max-width:200px; } }
 
 /* ---------- craft: small movements that say what a control is doing ---------- */
 /* the chosen tab or filter: one pill that slides, front edge first */
@@ -453,7 +453,7 @@ dialog.cmd::backdrop { background:rgba(0,10,30,.4); backdrop-filter:blur(5px); }
 .inbox-list.gliding .tr.on:hover { background:none; }
 .detail { scroll-margin:100px 0 110px; }
 .inbox-list, .detail-body, .fit > * { scrollbar-width:thin; scrollbar-color:rgba(255,255,255,.25) transparent; }
-@media (min-width:900px) {
+@media (min-width:600px) {
   /* the page is exactly as tall as the window: a long list or a long set of reasons scrolls inside its own card */
   .pane:has(> .inbox, > .fit) { height:calc(100dvh - var(--pt) - var(--pb)); display:flex; flex-direction:column; }
   .inbox, .fit { flex:1; min-height:0; grid-template-rows:minmax(0, 1fr); align-items:start; }
@@ -466,7 +466,7 @@ dialog.cmd::backdrop { background:rgba(0,10,30,.4); backdrop-filter:blur(5px); }
 }
 
 /* ---------- a short or narrow desktop window, such as a 1024 x 768 pane: tighter, so each screen still fits without scrolling ---------- */
-@media (min-width:900px) and (max-height:860px), (min-width:900px) and (max-width:1240px) {
+@media (min-width:600px) and (max-height:860px), (min-width:600px) and (max-width:1240px) {
   .top { padding:14px 24px 24px; }
   main { --pt:80px; --pb:20px; --px:24px; }
   .head { padding-top:2px; }
@@ -506,7 +506,7 @@ dialog.cmd::backdrop { background:rgba(0,10,30,.4); backdrop-filter:blur(5px); }
 }
 
 /* a narrow desktop window has no room for table columns, so rows go back to the compact list the phone uses */
-@media (min-width:900px) and (max-width:1360px) {
+@media (min-width:600px) and (max-width:1360px) {
   .thead { display:none; }
   .tr.cols { display:flex; }
   .tr.cols .c { display:none; }
@@ -514,7 +514,47 @@ dialog.cmd::backdrop { background:rgba(0,10,30,.4); backdrop-filter:blur(5px); }
 }
 
 /* shorter still, such as 1280 x 720 */
-@media (min-width:900px) and (max-height:740px) {
+@media (min-width:600px) and (max-height:760px) {
   main { --pt:72px; --pb:12px; }
   .tr.cols { padding:3px 4px; }
+}
+
+/* ---------- between a phone and a desktop, such as a pane beside another window: the sidebar becomes a strip of icons ---------- */
+@media (min-width:600px) and (max-width:999px) {
+  :root { --side:64px; }
+  .side { padding:14px 8px 12px; }
+  .brand-row { flex-direction:column; gap:10px; padding:6px 0 12px; }
+  .brand { font-size:0; gap:0; }
+  .brand-row .chip { height:24px; padding:0 6px; font-size:11px; }
+  .jump { justify-content:center; padding:0; font-size:0; gap:0; }
+  .jump kbd { display:none; }
+  .nav a { justify-content:center; padding:0; gap:0; font-size:0; }
+  .nav .count { position:absolute; top:3px; right:3px; margin:0; font-size:11px; min-width:18px; height:18px; padding:0 5px; }
+  .nav-label { height:1px; padding:0; margin:8px 10px; font-size:0; background:var(--stroke); }
+  .me { padding:4px; justify-content:center; background:none; }
+  .me .mid { display:none; }
+  .top { padding:12px 16px 20px; }
+  main { --px:16px; }
+  .dash, .grid2, .grid2.lean-r, .grid4 { grid-template-columns:repeat(2, minmax(0, 1fr)); }
+  .grid2.lean { grid-template-columns:minmax(0, .8fr) minmax(0, 1.2fr); }
+  .grid3, .runs { grid-template-columns:repeat(3, minmax(0, 1fr)); }
+  .inbox { grid-template-columns:minmax(0, .85fr) minmax(0, 1.15fr); }
+  .inbox-list .tr { gap:10px; }
+  .inbox-list .badge { width:30px; height:30px; font-size:13px; }
+  .inbox-list .mid b { font-size:14px; }
+  .grid4 > .glass { gap:6px; }
+  .grid4 > .glass h2 { font-size:15px; white-space:nowrap; }
+  .grid4 .btn.small { height:32px; padding:0 10px; }
+  [data-tour="agents"] .mid small { white-space:normal; }
+  .detail [data-tour="decide"] .round { display:none; }
+  .hero { padding:16px; }
+  .balance { font-size:34px; }
+  .glass { padding:12px; }
+  .kv { font-size:13px; gap:8px; }
+  .rules { gap:6px; }
+  .rules .tile-btn { font-size:11.5px; }
+  .tr .c.mono { display:none; }
+  .run { font-size:13px; }
+  .run .name { font-size:14px; }
+  .detail .btn { height:38px; padding:0 14px; }
 }

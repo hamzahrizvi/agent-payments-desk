@@ -50,7 +50,7 @@ export default function Approvals() {
   function pick(key: string) {
     setChosen(key);
     // on a phone the detail sits under the list, so bring it into view
-    if (innerWidth < 900) requestAnimationFrame(() => document.querySelector(".detail")?.scrollIntoView({ behavior: "smooth", block: "start" }));
+    if (innerWidth < 600) requestAnimationFrame(() => document.querySelector(".detail")?.scrollIntoView({ behavior: "smooth", block: "start" }));
   }
 
   return (
