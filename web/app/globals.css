@@ -371,10 +371,6 @@ a.tr:hover .badge, button.tr:hover .badge, .tr.cols:hover .badge { transform:sca
 .filters > .chip { position:relative; z-index:1; transition:background .2s, color .25s; }
 .filters.gliding > .chip.on { background:none; }
 
-/* the main button leans towards the mouse, and its label leans a little further */
-.magnet { transform:translate(calc(var(--mx, 0) * 1px), calc(var(--my, 0) * 1px)); }
-.magnet > * { transform:translate(calc(var(--mx, 0) * .5px), calc(var(--my, 0) * .5px)); transition:transform .25s var(--ease); }
-.magnet:active { transform:translate(calc(var(--mx, 0) * 1px), calc(var(--my, 0) * 1px)) scale(.96); }
 /* a button with two labels: what it does, and on hover what you get */
 .swap { display:inline-grid; }
 .swap > * { grid-area:1 / 1; transition:transform .3s var(--ease), opacity .2s; }

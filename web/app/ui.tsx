@@ -60,9 +60,8 @@ export function Count({ pence, currency = "GBP" }: { pence: number; currency?: s
 
 // Where the last click or key press landed, so a sheet can grow out of the thing that opened it.
 const tap = { x: 0, y: 0 };
-let pulled: HTMLElement | null = null;
 
-/** One set of page-wide listeners: remembers the last click, and leans `.magnet` buttons towards the mouse. */
+/** One page-wide listener that remembers the last click, so a popup can grow from it. */
 export function useMotion() {
   useEffect(() => {
     const click = (e: MouseEvent) => {
@@ -70,18 +69,8 @@ export function useMotion() {
       tap.x = r ? r.left + r.width / 2 : e.clientX;
       tap.y = r ? r.top + r.height / 2 : e.clientY;
     };
-    const move = (e: PointerEvent) => {
-      const el = e.pointerType === "mouse" && e.target instanceof Element ? e.target.closest<HTMLElement>(".magnet") : null;
-      if (pulled && pulled !== el) { pulled.style.removeProperty("--mx"); pulled.style.removeProperty("--my"); }
-      pulled = el;
-      if (!el) return;
-      const r = el.getBoundingClientRect();
-      el.style.setProperty("--mx", (((e.clientX - r.left) / r.width - .5) * 10).toFixed(1));
-      el.style.setProperty("--my", (((e.clientY - r.top) / r.height - .5) * 8).toFixed(1));
-    };
     document.addEventListener("click", click, true);
-    document.addEventListener("pointermove", move);
-    return () => { document.removeEventListener("click", click, true); document.removeEventListener("pointermove", move); };
+    return () => document.removeEventListener("click", click, true);
   }, []);
 }
 

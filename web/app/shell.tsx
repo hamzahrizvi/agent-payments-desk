@@ -135,7 +135,7 @@ function Frame({ children }: { children: ReactNode }) {
         </label>
         <button className={`round tip-b ${spin ? "busy" : ""}`} data-tip="Refresh" aria-label="Refresh"
           onClick={() => { bump(); setSpin(true); setTimeout(() => setSpin(false), 900); }}><Icon name="refresh" /></button>
-        <button className="round add magnet" data-tour="ask" onClick={() => ask()} aria-label="Ask the agent"><Icon name="spark" /><span className="d-only">Ask the agent</span></button>
+        <button className="round add" data-tour="ask" onClick={() => ask()} aria-label="Ask the agent"><Icon name="spark" /><span className="d-only">Ask the agent</span></button>
       </header>
 
       <aside className="side">

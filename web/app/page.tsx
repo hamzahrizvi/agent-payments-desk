@@ -39,7 +39,7 @@ export default function Home() {
     <>
       <div className="head">
         <h1>{m && payments.data ? <span className="reveal">{state}</span> : <span className="skel">Payments are waiting</span>}</h1>
-        {n > 0 && <Link className="btn white magnet" href="/approvals"><Icon name="check" /><span className="swap"><span>{review}</span><span>{release}</span></span></Link>}
+        {n > 0 && <Link className="btn white" href="/approvals"><Icon name="check" /><span className="swap"><span>{review}</span><span>{release}</span></span></Link>}
       </div>
       <p className="sub">{date}{m && ` · ${m.account_name}`}</p>
       <Fail error={metrics.error} />
