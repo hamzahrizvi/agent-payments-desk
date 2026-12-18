@@ -91,15 +91,15 @@ What this does not show. It is one model, against 32 cases I wrote myself. I hav
 | | |
 |---|---|
 | ![Approvals](docs/approvals.jpg) | ![One payment, every step](docs/trail.jpg) |
-| **Approvals.** Why each payment was held. Your name goes on the decision. | **One payment.** Every step that led to it, in order. Each step opens its raw record. |
+| **Approvals.** Why each payment was held. Your name goes on the decision. The approval that releases the money is a button you hold down, so it can't happen on a stray click. | **One payment.** Every step that led to it, in order. Each step opens its raw record. |
 | ![Bills](docs/bills.jpg) | ![Advanced](docs/advanced.jpg) |
-| **Bills.** Pay opens the agent and shows each check as it happened. | **Advanced.** The rules, the limits, a pause button, what is connected, the audit log and a zip export of the logs. The approval limit opens Try a limit, which replays the requests already made under a different limit and changes nothing. |
+| **Bills.** Pay opens the agent and shows each check as it happened. | **Advanced.** The rules, the limits, a pause switch, what is connected, the audit log and a zip export of the logs. The approval limit opens Try a limit, which replays the requests already made under a different limit and changes nothing. |
 | ![Monitoring](docs/monitor.jpg) | ![Suppliers](docs/suppliers.jpg) |
 | **Monitoring.** Read from the audit log: what went straight through, what people overruled, how long runs take, and a switch per agent. | **Suppliers.** Who can be paid, and whose name each account is held in (simulated). |
 | ![Test results](docs/tests.jpg) | ![A guided tour](docs/tour.jpg) |
 | **Test results.** The saved runs above, misses first, with the reason for each. Changed lists the cases that ended differently from the run before. | **About.** Four short tours that walk through the pages and light up each part. They only explain. |
 
-It works on a phone too, with the same screens behind a bottom bar.
+It works on a phone too, with the same screens behind a bottom bar. On a desktop Ctrl K opens quick actions: jump to a page, find a bill, or ask the agent to pay one.
 
 <img src="docs/phone.jpg" width="260" alt="Home on a phone">
 
