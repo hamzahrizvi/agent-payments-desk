@@ -15,7 +15,6 @@ const SLOW_MS = 20_000, STOP_SHARE = 0.3;
 export default function Monitoring() {
   const { tick, bump, me } = useDesk();
   const { data: m, error } = useApi<Monitor>("/monitor", tick);
-  const top = Math.max(1, ...(m?.rules ?? []).map((r) => r.n));
   // ponytail: three fixed thresholds checked when the page loads, shown here only. Nothing is sent anywhere.
   const checks = m ? [
     { ok: m.audit.ok, name: "Audit log", says: m.audit.ok ? `${m.audit.events} entries, chain intact` : m.audit.problem ?? "Broken" },
@@ -78,11 +77,9 @@ export default function Monitoring() {
             <section className="glass">
               <h2>Rules that fired</h2>
               {m.rules.length === 0 && <p className="empty">No rule has held or stopped anything yet.</p>}
-              <div className="bars">
-                {m.rules.slice(0, 4).map((r) => (
-                  <div key={r.rule}><p><span>{RULES[r.rule]?.name ?? r.rule}</span><b>{r.n}</b></p><i style={{ "--w": `${(100 * r.n) / top}%` } as React.CSSProperties} /></div>
-                ))}
-              </div>
+              {m.rules.slice(0, 5).map((r) => (
+                <div key={r.rule} className="kv"><span>{RULES[r.rule]?.name ?? r.rule}</span><b>{r.n}</b></div>
+              ))}
             </section>
             <section className="glass">
               <h2>Speed and cost</h2>
