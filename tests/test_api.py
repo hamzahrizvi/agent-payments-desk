@@ -28,11 +28,14 @@ def test_run_wait_approve_and_read_the_trail(client):
     assert [p["id"] for p in client.get("/payments", params={"status": "pending_approval"}).json()] == [pid]
 
     assert client.post(f"/payments/{pid}/approve", json={"by": "x"}).status_code == 422      # a name is required
-    done = client.post(f"/payments/{pid}/approve", json={"by": "Sam Okafor", "note": "Order confirmed with IT."}).json()
+    one = client.post(f"/payments/{pid}/approve", json={"by": "Priya Nair", "note": "Order confirmed with IT."}).json()
+    assert one["status"] == "pending_approval" and one["first_approved_by"] == "Priya Nair"      # £2,400 takes two people
+    assert client.post(f"/payments/{pid}/approve", json={"by": "Priya Nair"}).status_code == 409
+    done = client.post(f"/payments/{pid}/approve", json={"by": "Sam Okafor"}).json()
     assert done["status"] == "executed"
 
     trail = client.get(f"/payments/{pid}").json()["trail"]
-    assert [e["type"] for e in trail] == ["run_started", "tool_call", "tool_call", "message", "review", "decision", "run_finished", "approved", "executed"]
+    assert [e["type"] for e in trail] == ["run_started", "tool_call", "tool_call", "message", "review", "decision", "run_finished", "first_approval", "approved", "executed"]
     assert trail[-2]["actor"] == "human:Sam Okafor"
     assert client.get("/audit/verify").json()["ok"]
     assert client.get("/metrics").json()["payments"] == {"executed": 1}
@@ -190,4 +193,27 @@ def test_a_reset_leaves_payments_to_approve_and_bills_to_ask_for(client):
     held = client.post("/runs", json={"instruction": "Pay BILL-0013"}).json()["payments"][0]
     assert (paid["status"], held["status"]) == ("executed", "pending_approval")
     big = next(p for p in waiting if p["bill_id"] == "BILL-0011")
-    assert client.post(f"/payments/{big['id']}/approve", json={"by": "Sam Okafor"}).json()["status"] == "executed"
+    assert client.post(f"/payments/{big['id']}/approve", json={"by": "Sam Okafor"}).json()["first_approved_by"] == "Sam Okafor"
+    assert client.post(f"/payments/{big['id']}/approve", json={"by": "Priya Nair"}).json()["status"] == "executed"
+
+
+def test_monitoring_is_worked_out_from_the_log_and_an_agent_can_be_switched_off(client):
+    client.post("/pause", json={"on": False, "by": "Sam Okafor"})
+    client.post("/reset", json={"by": "Sam Okafor"})
+    client.post("/runs", json={"instruction": "Pay BILL-0001"})
+    small = next(p for p in client.get("/payments", params={"status": "pending_approval"}).json() if p["bill_id"] == "BILL-0017")
+    client.post(f"/payments/{small['id']}/reject", json={"by": "Sam Okafor"})
+    m = client.get("/monitor").json()
+    assert (m["requests"], m["alone"], m["held"], m["stopped"]) == (4, 1, 3, 0)
+    assert m["people"]["rejected"] == 1 and m["people"]["median_seconds"] is not None and m["audit"]["ok"]
+    assert [a["id"] for a in m["agents"]] == ["requester", "reviewer", "external_agent"]
+    assert m["agents"][2]["requests"] == 3 and m["agents"][0]["requests"] == 1
+
+    assert client.post("/agents/reviewer", json={"on": False, "by": "Sam Okafor"}).status_code == 422       # only the two that can ask
+    assert client.post("/agents/requester", json={"on": False, "by": "Sam Okafor"}).json() == {"requester": "Sam Okafor"}
+    run = client.post("/runs", json={"instruction": "Pay BILL-0004"}).json()
+    assert run["payments"][0]["status"] == "blocked"
+    assert client.get("/monitor").json()["agents"][0]["off_by"] == "Sam Okafor"
+    client.post("/reset", json={"by": "Sam Okafor"})                   # a reset does not switch it back on
+    assert client.get("/monitor").json()["agents"][0]["off_by"] == "Sam Okafor"
+    client.post("/agents/requester", json={"on": True, "by": "Sam Okafor"})

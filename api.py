@@ -10,7 +10,9 @@ import os
 import re
 import threading
 import zipfile
+from collections import Counter
 from contextlib import contextmanager
+from datetime import datetime
 from pathlib import Path
 
 from typing import Annotated, Literal
@@ -22,12 +24,12 @@ from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field, StringConstraints
 
-from desk import audit, policy
-from desk.agents import run_desk, submit_direct
+from desk import audit, namecheck, policy
+from desk.agents import PROMPTS, run_desk, submit_direct
 from desk.bank import PlaidError, bank_from_env
 from desk.db import connect, reset, seed
 from desk.model import from_env
-from desk.schemas import ProposePaymentArgs
+from desk.schemas import TOOLS, ProposePaymentArgs
 from desk.tools import Toolbox
 
 app = FastAPI(title="Agent Payments Desk")
@@ -237,7 +239,7 @@ def payees():
         " COALESCE(SUM(p.amount_pence), 0) AS paid_pence, MAX(p.executed_at) AS last_paid,"
         " (SELECT COUNT(*) FROM bills b WHERE b.payee_id = y.id AND b.status = 'unpaid') AS open_bills"
         " FROM payees y LEFT JOIN payments p ON p.payee_id = y.id AND p.status = 'executed' GROUP BY y.id ORDER BY y.name").fetchall()
-    return [dict(r) for r in rows]
+    return [{**dict(r), "name_check": namecheck.check(r["sort_code"], r["account_number"], r["name"])} for r in rows]
 
 
 @app.get("/metrics")
@@ -272,7 +274,12 @@ def _evidence(p: dict) -> dict:
     past = con.execute("SELECT COUNT(*) AS n, MIN(amount_pence) AS low, MAX(amount_pence) AS high FROM payments WHERE payee_id = ? AND status = 'executed'", (p["payee_id"],)).fetchone()
     bank = con.execute("SELECT b.sort_code AS invoice_sort_code, b.account_number AS invoice_account_number, y.sort_code, y.account_number"
                        " FROM bills b, payees y WHERE b.id = ? AND y.id = ?", (p["bill_id"], p["payee_id"])).fetchone()
-    return {**dict(past), **(dict(bank) if bank else {})}
+    out = {**dict(past), **(dict(bank) if bank else {})}
+    if bank and p["payee_name"]:        # simulated: whose name each account is held in
+        out["name_check"] = namecheck.check(bank["sort_code"], bank["account_number"], p["payee_name"])
+        if (bank["invoice_sort_code"], bank["invoice_account_number"]) != (bank["sort_code"], bank["account_number"]):
+            out["invoice_name_check"] = namecheck.check(bank["invoice_sort_code"], bank["invoice_account_number"], p["payee_name"])
+    return out
 
 
 @app.get("/payments/{payment_id}")
@@ -322,6 +329,68 @@ def pause(body: PauseIn):
     return tb.set_paused(body.on, body.by)
 
 
+class AgentIn(BaseModel):
+    on: bool
+    by: Name
+
+
+@app.post("/agents/{agent}")
+@locked
+def switch_agent(agent: Literal["requester", "external_agent"], body: AgentIn):
+    return tb.set_agent(agent, body.on, body.by)
+
+
+def _pct(sorted_values: list[int], q: float) -> int | None:
+    return sorted_values[min(len(sorted_values) - 1, round(q * (len(sorted_values) - 1)))] if sorted_values else None
+
+
+@app.get("/monitor")
+@locked
+def monitor():
+    """Ongoing monitoring, worked out from the audit log and the payments table every time it is asked for."""
+    pays = [tb.payment(r["id"]) for r in con.execute("SELECT id FROM payments WHERE source != 'seed' ORDER BY id")]
+    events = _events("", (), 1_000_000)[::-1]
+    decided_at = {e["payment_id"]: e["ts"] for e in events if e["type"] == "decision"}
+    human = [e for e in events if e["type"] in ("approved", "rejected")]
+    secs = sorted(int((datetime.fromisoformat(e["ts"]) - datetime.fromisoformat(decided_at[e["payment_id"]])).total_seconds())
+                  for e in human if e["payment_id"] in decided_at)
+    flagged = [p for p in pays if (p["review"] or {}).get("risk") in ("medium", "high") and p["decided_by"] and p["status"] in ("executed", "rejected")]
+    runs = [e["payload"] for e in events if e["type"] == "run_finished"]
+    ms, tokens = sorted(int(r["ms"]) for r in runs if r.get("ms")), sorted(int(r["tokens"]) for r in runs if r.get("tokens"))
+    reviews = [e for e in events if e["actor"] == "reviewer"]
+    off, paused_at = policy.switched_off(con), [e["ts"] for e in events if e["type"] == "paused"]
+    fired = Counter(r["rule"] for p in pays for r in p["reasons"])
+
+    def asked_by(source: str) -> dict:
+        mine = [p for p in pays if p["source"] == source]
+        return {"requests": len(mine), **{k: sum(p["decision"] == d for p in mine) for k, d in (("alone", "auto_approve"), ("held", "needs_approval"), ("stopped", "blocked"))},
+                "off_by": off.get(source)}
+
+    return {
+        "requests": len(pays),
+        "alone": sum(p["decision"] == "auto_approve" for p in pays),
+        "held": sum(p["decision"] == "needs_approval" for p in pays),
+        "stopped": sum(p["decision"] == "blocked" for p in pays),
+        "handed_over": sum(e["type"] == "escalated" for e in events),
+        "people": {"approved": sum(e["type"] == "approved" for e in human), "rejected": sum(e["type"] == "rejected" for e in human),
+                   "median_seconds": _pct(secs, 0.5),
+                   "flagged": len(flagged), "flagged_then_approved": sum(p["status"] == "executed" for p in flagged)},
+        "runs": {"n": len(runs), "ms_median": _pct(ms, 0.5), "ms_p95": _pct(ms, 0.95), "tokens_median": _pct(tokens, 0.5), "tokens_total": sum(tokens)},
+        "rules": [{"rule": k, "n": n} for k, n in fired.most_common()],
+        "pause_last_tested": paused_at[-1] if paused_at else None,
+        "audit": audit.verify(con),
+        "agents": [
+            {"id": "requester", "name": "Agent", "role": "Reads the bill and asks for the payment", "model": model.name, "prompt": PROMPTS["requester"],
+             "tools": sorted(TOOLS), **asked_by("requester")},
+            {"id": "reviewer", "name": "Reviewer", "role": "Rates every request. Can only make the decision stricter", "model": model.name, "prompt": PROMPTS["reviewer"],
+             "tools": ["submit_review"], "requests": len(reviews), "failed": sum(e["type"] != "review" for e in reviews),
+             **{k: sum(e["payload"].get("risk") == k for e in reviews) for k in ("low", "medium", "high")}},
+            {"id": "external_agent", "name": "Outside agent", "role": "Another program asking over MCP", "model": None, "prompt": None,
+             "tools": ["request_payment", "payment_status", "list_pending"], **asked_by("external_agent")},
+        ],
+    }
+
+
 RUNS = Path(__file__).resolve().parent / "eval" / "runs"
 CASES = RUNS.parent / "cases.jsonl"
 
@@ -368,6 +437,8 @@ def approve(payment_id: int, body: DecisionIn):
         out = tb.approve(payment_id, body.by, body.note)
     if out.get("error") == "note_required":
         raise HTTPException(422, "Say how you confirmed the new bank details, then approve.")
+    if out.get("error") == "second_person_required":
+        raise HTTPException(409, "You gave the first approval. A second person has to give the next one.")
     if out.get("error"):
         raise HTTPException(404, out["error"])
     return out
@@ -408,13 +479,15 @@ def reset_demo(body: ByIn):
     with lock:
         if model.thinking:
             raise HTTPException(409, "The agent is still working. Try again when it has finished.")
-        stop = policy.paused(con)
+        stop, off = policy.paused(con), policy.switched_off(con)
         last = con.execute("SELECT hash FROM events ORDER BY id DESC LIMIT 1").fetchone()
         before = {"entries_removed": con.execute("SELECT COUNT(*) FROM events").fetchone()[0], "last_hash": last["hash"] if last else None}
         reset(con)
         audit.log(con, f"human:{body.by}", "data_reset", before)
         if stop["on"]:                      # a reset must not quietly switch automatic payments back on
             tb.set_paused(True, stop["by"])
+        for agent, who in off.items():      # nor switch an agent back on
+            tb.set_agent(agent, False, who)
         for b in [dict(con.execute("SELECT * FROM bills WHERE id = ?", (i,)).fetchone()) for i in WAITING]:
             submit_direct({"bill_id": b["id"], "payee_id": b["payee_id"], "amount_pence": b["amount_pence"], "currency": b["currency"],
                            "reason": f"Invoice {b['invoice_no']} is due.", "idempotency_key": f"reset-{b['id']}"}, model, tb)

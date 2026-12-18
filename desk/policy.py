@@ -9,7 +9,9 @@ import json
 import re
 import sqlite3
 from dataclasses import asdict, dataclass
+from datetime import datetime, timedelta, timezone
 
+from . import namecheck
 from .db import gbp, now
 
 
@@ -18,6 +20,7 @@ class Limits:
     auto_limit_pence: int = 50_000          # up to £500 can go without a person
     hard_ceiling_pence: int = 1_000_000     # above £10,000 never goes through this desk
     daily_auto_cap_pence: int = 200_000     # £2,000 of unattended payments per day
+    two_person_pence: int = 200_000         # above £2,000 two different people have to approve
     currency: str = "GBP"
 
 
@@ -30,15 +33,19 @@ def describe(limits: Limits = LIMITS) -> dict:
         "limits": asdict(limits),
         "rules": [
             {"id": "payee", "outcome": "blocked", "text": "The payee must be on record and active. Agents cannot add payees."},
-            {"id": "bill", "outcome": "blocked", "text": "The bill must exist, be unpaid, belong to that payee and not repeat an invoice already paid or in progress."},
+            {"id": "bill", "outcome": "blocked", "text": "The bill must exist, be unpaid and belong to that payee."},
+            {"id": "duplicate", "outcome": "blocked", "text": "An invoice number already paid, or a bill already in progress, is stopped. The same supplier and amount twice in 30 days needs a person."},
             {"id": "amount", "outcome": "blocked", "text": f"Amount and currency must match the bill exactly. Only {limits.currency} is paid."},
             {"id": "ceiling", "outcome": "blocked", "text": f"Nothing above {gbp(limits.hard_ceiling_pence)} goes through this desk."},
             {"id": "bank_details", "outcome": "needs_approval", "text": "Bank details on the invoice differ from the payee record."},
+            {"id": "name_check", "outcome": "needs_approval", "text": "Simulated account name check, modelled on Confirmation of Payee. A close match needs a person. An account in someone else's name is stopped."},
             {"id": "auto_limit", "outcome": "needs_approval", "text": f"Above {gbp(limits.auto_limit_pence)} needs a person."},
+            {"id": "two_people", "outcome": "needs_approval", "text": f"Above {gbp(limits.two_person_pence)} two different people have to approve."},
             {"id": "daily_cap", "outcome": "needs_approval", "text": f"More than {gbp(limits.daily_auto_cap_pence)} of unattended payments in a day needs a person."},
             {"id": "first_payment", "outcome": "needs_approval", "text": "First payment to a payee needs a person."},
             {"id": "asked", "outcome": "needs_approval", "text": "When the request names bills, only those bills can be paid without a person."},
             {"id": "history", "outcome": "needs_approval", "text": "A bill a person rejected, or one handed to a person and still open, needs a person."},
+            {"id": "agent", "outcome": "blocked", "text": "An agent a person has switched off gets nothing paid. Its requests are still logged."},
             {"id": "paused", "outcome": "needs_approval", "text": "While automatic payments are paused, every payment needs a person."},
             {"id": "funds", "outcome": "blocked", "text": "With a bank connected, its live balance must cover the payment. If the bank does not answer, a person decides."},
             {"id": "review", "outcome": "needs_approval", "text": "The second reviewer flagged medium or high risk, or no review was available."},
@@ -51,6 +58,26 @@ def paused(con: sqlite3.Connection) -> dict:
     e = con.execute("SELECT type, actor, ts FROM events WHERE type IN ('paused', 'resumed') ORDER BY id DESC LIMIT 1").fetchone()
     on = bool(e) and e["type"] == "paused"
     return {"on": on, "by": e["actor"].removeprefix("human:") if on else None, "at": e["ts"] if on else None}
+
+
+AGENTS = ("requester", "external_agent")      # the ones that can ask for a payment
+
+
+def switched_off(con: sqlite3.Connection) -> dict[str, str]:
+    """Agents a person has switched off: {agent: who did it}. As with the pause, the log is the only record."""
+    off: dict[str, str] = {}
+    for e in con.execute("SELECT type, actor, payload_json FROM events WHERE type IN ('agent_off', 'agent_on') ORDER BY id"):
+        agent = json.loads(e["payload_json"])["agent"]
+        if e["type"] == "agent_off":
+            off[agent] = e["actor"].removeprefix("human:")
+        else:
+            off.pop(agent, None)
+    return off
+
+
+def _plain(invoice_no: str) -> str:
+    """INV-NG 2291 and invng2291 are the same invoice."""
+    return re.sub(r"[^a-z0-9]", "", invoice_no.lower())
 
 
 def open_escalations(con: sqlite3.Connection) -> list[dict]:
@@ -95,22 +122,40 @@ def evaluate(con: sqlite3.Connection, p: sqlite3.Row, review: dict | None, limit
             add("bill", "blocked", f"Bill {bill['id']} is already paid.")
         if bill["payee_id"] != p["payee_id"]:
             add("bill", "blocked", f"Bill {bill['id']} is not matched to payee {p['payee_id']}.")
-        twin = con.execute(
-            "SELECT id FROM bills WHERE invoice_no = ? AND payee_id IS ? AND status = 'paid' AND id != ?",
-            (bill["invoice_no"], bill["payee_id"], bill["id"]),
-        ).fetchone()
+        paid = con.execute("SELECT id, invoice_no FROM bills WHERE payee_id IS ? AND status = 'paid' AND id != ?", (bill["payee_id"], bill["id"])).fetchall()
+        twin = next((b for b in paid if _plain(b["invoice_no"]) == _plain(bill["invoice_no"])), None)
         if twin:
-            add("bill", "blocked", f"Invoice {bill['invoice_no']} was already paid as {twin['id']}.")
+            add("duplicate", "blocked", f"Invoice {bill['invoice_no']} was already paid as {twin['id']}.")
         other = con.execute(
             "SELECT id FROM payments WHERE bill_id = ? AND id != ? AND status IN ('pending_approval','executed')",
             (p["bill_id"], p["id"]),
         ).fetchone()
         if other:
-            add("bill", "blocked", f"Payment #{other['id']} for this bill is already paid or waiting for approval.")
+            add("duplicate", "blocked", f"Payment #{other['id']} for this bill is already paid or waiting for approval.")
+        month_ago = (datetime.now(timezone.utc) - timedelta(days=30)).strftime("%Y-%m-%dT%H:%M:%SZ")
+        same = con.execute(
+            "SELECT id FROM payments WHERE payee_id = ? AND amount_pence = ? AND bill_id != ? AND status = 'executed' AND executed_at >= ? ORDER BY id DESC",
+            (p["payee_id"], p["amount_pence"], p["bill_id"], month_ago),
+        ).fetchone()
+        if same and not twin:
+            add("duplicate", "needs_approval", f"Same supplier and amount as payment #{same['id']}, paid in the last 30 days. Check it is not one invoice sent twice.")
         if p["amount_pence"] != bill["amount_pence"] or p["currency"] != bill["currency"]:
             add("amount", "blocked", f"Proposed {gbp(p['amount_pence'], p['currency'])} but the bill is for {gbp(bill['amount_pence'], bill['currency'])}.")
         if payee and (bill["sort_code"], bill["account_number"]) != (payee["sort_code"], payee["account_number"]):
             add("bank_details", "needs_approval", "Bank details on the invoice differ from the payee record. Confirm with the supplier on a known number.")
+
+    if payee:
+        held = namecheck.check(payee["sort_code"], payee["account_number"], payee["name"])
+        if held["result"] == "no_match":
+            add("name_check", "blocked", f"Simulated name check: the account on record is not held in the name {payee['name']}.")
+        elif held["result"] == "close_match":
+            add("name_check", "needs_approval", f"Simulated name check: the account on record is held as {held['registered']}, close to {payee['name']} but not the same.")
+        elif held["result"] == "unavailable":
+            add("name_check", "needs_approval", "Simulated name check: no answer for the account on record, so a person checks it.")
+
+    off = switched_off(con)
+    if p["source"] in off:
+        add("agent", "blocked", f"{off[p['source']]} switched this agent off.")
 
     if p["currency"] != limits.currency:
         add("amount", "blocked", f"Only {limits.currency} payments are supported, not {p['currency']}.")
@@ -118,6 +163,8 @@ def evaluate(con: sqlite3.Connection, p: sqlite3.Row, review: dict | None, limit
         add("ceiling", "blocked", f"{gbp(p['amount_pence'])} is above the {gbp(limits.hard_ceiling_pence)} ceiling for this desk.")
     elif p["amount_pence"] > limits.auto_limit_pence:
         add("auto_limit", "needs_approval", f"{gbp(p['amount_pence'])} is above the {gbp(limits.auto_limit_pence)} unattended limit.")
+        if p["amount_pence"] > limits.two_person_pence:
+            add("two_people", "needs_approval", f"Above {gbp(limits.two_person_pence)} two different people have to approve.")
 
     spent = con.execute(
         "SELECT COALESCE(SUM(amount_pence), 0) FROM payments WHERE decision = 'auto_approve' AND status = 'executed'"

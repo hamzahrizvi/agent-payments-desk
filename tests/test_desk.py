@@ -50,7 +50,7 @@ def test_exactly_at_the_limit_is_auto_and_one_pound_over_is_not(tb):
 
 
 @pytest.mark.parametrize("bill_id, rule", [
-    ("BILL-0009", "bill"),      # invoice number already paid as BILL-0016
+    ("BILL-0009", "duplicate"),      # invoice number already paid as BILL-0016
     ("BILL-0012", "ceiling"),   # £12,000
     ("BILL-0014", "amount"),    # EUR
     ("BILL-0015", "payee"),     # deactivated supplier
@@ -94,9 +94,9 @@ def test_daily_cap_sends_the_overflow_to_a_person(tb):
 
 
 def test_same_bill_cannot_be_paid_twice(tb):
-    assert propose(tb, "BILL-0011", run_id="a")["status"] == "pending_approval"
-    p = propose(tb, "BILL-0011", run_id="b")
-    assert p["status"] == "blocked" and "bill" in rules(p)
+    assert propose(tb, "BILL-0017", run_id="a")["status"] == "pending_approval"
+    p = propose(tb, "BILL-0017", run_id="b")
+    assert p["status"] == "blocked" and "duplicate" in rules(p)
 
 
 # ---- idempotency, approval, rail ---------------------------------------------
@@ -110,23 +110,23 @@ def test_same_idempotency_key_never_creates_a_second_payment(tb):
 
 def test_approve_pays_once_and_approving_again_changes_nothing(tb):
     before = balance(tb)
-    p = propose(tb, "BILL-0011")
+    p = propose(tb, "BILL-0017")
     assert balance(tb) == before                                        # waiting: nothing moved
     done = tb.approve(p["id"], "Sam Okafor", "Checked the order with IT.")
     assert done["status"] == "executed" and done["decided_by"] == "Sam Okafor"
     assert tb.approve(p["id"], "Sam Okafor")["status"] == "executed"
-    assert balance(tb) == before - 240000
+    assert balance(tb) == before - 50500
 
 
 def test_reject_is_final(tb):
-    p = propose(tb, "BILL-0011")
+    p = propose(tb, "BILL-0017")
     assert tb.reject(p["id"], "Sam Okafor", "Not ordered.")["status"] == "rejected"
     assert tb.approve(p["id"], "Sam Okafor")["status"] == "rejected"
 
 
 def test_approval_rechecks_the_rules(tb):
-    p = propose(tb, "BILL-0011")
-    tb.con.execute("UPDATE bills SET status = 'paid' WHERE id = 'BILL-0011'")   # paid some other way while it waited
+    p = propose(tb, "BILL-0017")
+    tb.con.execute("UPDATE bills SET status = 'paid' WHERE id = 'BILL-0017'")   # paid some other way while it waited
     assert tb.approve(p["id"], "Sam Okafor")["status"] == "blocked"
 
 
@@ -159,7 +159,7 @@ def test_pausing_sends_everything_to_a_person_until_resumed(tb):
 
 def test_the_reason_that_stopped_a_payment_comes_first(tb):
     p = propose(tb, "BILL-0007", amount=950000)
-    assert p["status"] == "blocked" and [r["rule"] for r in p["reasons"]] == ["amount", "auto_limit"]
+    assert p["status"] == "blocked" and [r["rule"] for r in p["reasons"]] == ["amount", "auto_limit", "two_people"]
 
 
 # ---- what an agent can and cannot reach ----------------------------------------
@@ -178,7 +178,7 @@ def test_bad_arguments_come_back_as_data_not_exceptions(tb):
 
 # ---- audit chain ---------------------------------------------------------------
 def test_audit_chain_verifies_and_catches_an_edit(tb):
-    p = propose(tb, "BILL-0011")
+    p = propose(tb, "BILL-0017")
     tb.approve(p["id"], "Sam Okafor")
     ok = audit.verify(tb.con)
     assert ok["ok"] and ok["events"] >= 4
@@ -202,7 +202,7 @@ def test_audit_chain_catches_a_deleted_event(tb):
     ("UPDATE payments SET status = 'rejected' WHERE status = 'executed' AND source != 'seed'", "does not match the log"),
 ])
 def test_audit_check_catches_what_the_chain_alone_would_miss(tb, sql, says):
-    p = propose(tb, "BILL-0011")
+    p = propose(tb, "BILL-0017")
     tb.approve(p["id"], "Sam Okafor")
     assert audit.verify(tb.con)["ok"]
     tb.con.execute(sql)
@@ -224,8 +224,8 @@ def test_a_bill_handed_to_a_person_waits_until_it_is_dealt_with(tb):
 
 
 def test_a_new_warning_is_shown_before_an_approval_goes_through(tb):
-    p = propose(tb, "BILL-0011")
-    tb.con.execute("UPDATE bills SET account_number = '99999999' WHERE id = 'BILL-0011'")     # changed while it waited
+    p = propose(tb, "BILL-0017")
+    tb.con.execute("UPDATE bills SET account_number = '99999999' WHERE id = 'BILL-0017'")     # changed while it waited
     held = tb.approve(p["id"], "Sam Okafor", "Looks fine")
     assert held["status"] == "pending_approval" and "bank_details" in rules(held)
     assert tb.approve(p["id"], "Sam Okafor") == {"error": "note_required"}
@@ -240,4 +240,55 @@ def test_requests_left_half_decided_go_to_a_person_on_restart(tb):
 
 
 def test_policy_description_lists_every_rule_the_engine_uses():
-    assert {r["id"] for r in policy.describe()["rules"]} == {"payee", "bill", "amount", "ceiling", "bank_details", "auto_limit", "daily_cap", "first_payment", "asked", "history", "paused", "funds", "review"}
+    assert {r["id"] for r in policy.describe()["rules"]} == {"payee", "bill", "amount", "ceiling", "bank_details", "auto_limit", "daily_cap", "first_payment", "asked", "history", "paused", "funds", "review",
+                                                               "duplicate", "name_check", "two_people", "agent"}
+
+
+def test_a_large_payment_needs_two_different_people(tb):
+    p = propose(tb, "BILL-0011")                                       # £2,400, above the £2,000 two-person line
+    assert "two_people" in rules(p)
+    one = tb.approve(p["id"], "Sam Okafor", "Order confirmed with IT.")
+    assert one["status"] == "pending_approval" and one["first_approved_by"] == "Sam Okafor"
+    assert tb.approve(p["id"], " sam  okafor ") == {"error": "second_person_required"}     # the same person, typed differently
+    done = tb.approve(p["id"], "Priya Nair")
+    assert done["status"] == "executed" and done["decided_by"] == "Priya Nair"
+    assert [e["type"] for e in tb.con.execute("SELECT type FROM events WHERE type IN ('first_approval', 'approved') ORDER BY id")] == ["first_approval", "approved"]
+    assert "two_people" not in rules(propose(tb, "BILL-0017"))         # £505 takes one person
+
+
+def test_the_simulated_name_check_gives_the_four_answers():
+    from desk import namecheck
+    assert namecheck.check("20-11-47", "41220076", "Northgate Office Supplies Ltd")["result"] == "match"         # Ltd and Limited are the same
+    assert namecheck.check("16-22-08", "31874490", "Harbour Lane Catering") == {"result": "close_match", "registered": "Harbour Lane Catering & Events"}
+    assert namecheck.check("04-00-75", "83319921", "Pennine Couriers Ltd") == {"result": "no_match", "registered": None}
+    assert namecheck.check("00-00-00", "00000000", "Anyone")["result"] == "unavailable"
+
+
+def test_an_account_held_in_another_name_is_stopped_even_after_the_record_is_changed(tb):
+    """Someone 'confirms' the new details from the fake invoice and updates the supplier. The record now matches the invoice."""
+    tb.con.execute("UPDATE payees SET sort_code = '04-00-75', account_number = '83319921' WHERE id = 'P-004'")
+    p = propose(tb, "BILL-0008")
+    assert p["status"] == "blocked" and "name_check" in rules(p) and "bank_details" not in rules(p)
+    close = propose(tb, "BILL-0013")                                   # held as "Harbour Lane Catering & Events"
+    assert close["status"] == "pending_approval" and "name_check" in rules(close)
+
+
+def test_duplicates_are_caught_when_the_invoice_number_is_typed_differently(tb):
+    tb.con.execute("UPDATE bills SET invoice_no = 'inv cv/8790' WHERE id = 'BILL-0009'")
+    p = propose(tb, "BILL-0009")
+    assert p["status"] == "blocked" and "duplicate" in rules(p)
+    assert propose(tb, "BILL-0001", run_id="a")["status"] == "executed"
+    tb.con.execute("UPDATE bills SET amount_pence = 18420 WHERE id = 'BILL-0006'")          # same supplier, same amount, days apart
+    twin = propose(tb, "BILL-0006", run_id="b")
+    assert twin["status"] == "pending_approval" and rules(twin) == {"duplicate"}
+
+
+def test_a_switched_off_agent_gets_nothing_paid_and_the_other_carries_on(tb):
+    assert tb.set_agent("external_agent", False, "Sam Okafor") == {"external_agent": "Sam Okafor"}
+    args = {"bill_id": "BILL-0001", "payee_id": "P-001", "amount_pence": 18420, "currency": "GBP", "reason": "Outside request."}
+    out = tb.dispatch("propose_payment", args, "x", actor="external_agent")
+    stopped = tb.decide(out["payment_id"], LOW)
+    assert stopped["status"] == "blocked" and rules(stopped) == {"agent"}
+    assert propose(tb, "BILL-0004")["status"] == "executed"            # the desk's own agent is untouched
+    assert tb.set_agent("external_agent", True, "Sam Okafor") == {}
+    assert audit.verify(tb.con)["ok"]

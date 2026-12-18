@@ -103,7 +103,13 @@ class Toolbox:
         d = dict(r)
         d["reasons"] = json.loads(d.pop("reasons_json") or "[]")
         d["review"] = json.loads(d.pop("review_json") or "null")
+        d["two_people"] = d["amount_pence"] > self.limits.two_person_pence
+        d["first_approved_by"] = self._first_approver(payment_id)
         return d
+
+    def _first_approver(self, payment_id: int) -> str | None:
+        e = self.con.execute("SELECT actor FROM events WHERE payment_id = ? AND type = 'first_approval' ORDER BY id LIMIT 1", (payment_id,)).fetchone()
+        return e["actor"].removeprefix("human:") if e else None
 
     def _funds(self, p: sqlite3.Row) -> dict | None:
         """What the bank says there is to spend, or None when no bank is connected. The bank never sees the simulated
@@ -158,8 +164,15 @@ class Toolbox:
                              (json.dumps(blockers), by, note, payment_id))
             audit.log(self.con, f"human:{by}", "approval_refused_by_rules", {"reasons": blockers, "note": note}, p["run_id"], payment_id)
             return self.payment(payment_id)
+        first = self._first_approver(payment_id)
+        if p["amount_pence"] > self.limits.two_person_pence:       # a large payment needs two different people
+            if not first:
+                audit.log(self.con, f"human:{by}", "first_approval", {"note": note}, p["run_id"], payment_id)
+                return self.payment(payment_id)
+            if " ".join(first.split()).casefold() == " ".join(by.split()).casefold():
+                return {"error": "second_person_required"}
         self.con.execute("UPDATE payments SET decided_by = ?, decision_note = ? WHERE id = ?", (by, note, payment_id))
-        audit.log(self.con, f"human:{by}", "approved", {"note": note}, p["run_id"], payment_id)
+        audit.log(self.con, f"human:{by}", "approved", {"note": note, **({"first_approver": first} if first else {})}, p["run_id"], payment_id)
         self._execute(payment_id)
         return self.payment(payment_id)
 
@@ -184,6 +197,12 @@ class Toolbox:
         if policy.paused(self.con)["on"] != on:
             audit.log(self.con, f"human:{by}", "paused" if on else "resumed", {})
         return policy.paused(self.con)
+
+    def set_agent(self, agent: str, on: bool, by: str) -> dict:
+        """Switch one agent off or back on. Switched off, it can still ask, and every request is stopped and logged."""
+        if (agent in policy.switched_off(self.con)) == on:
+            audit.log(self.con, f"human:{by}", "agent_on" if on else "agent_off", {"agent": agent})
+        return policy.switched_off(self.con)
 
     def _execute(self, payment_id: int) -> None:
         p = self.con.execute("SELECT * FROM payments WHERE id = ?", (payment_id,)).fetchone()
