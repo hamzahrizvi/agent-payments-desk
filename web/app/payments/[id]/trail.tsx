@@ -23,7 +23,7 @@ export default function Trail() {
       </div>
       <Fail error={error} />
       {p && (
-        <div className="grid2 lean stack">
+        <div className="grid2 lean stack fit">
           <section className="glass" data-tour="summary">
             <div className="balance" style={{ fontSize: 40 }}>{money(p.amount_pence, p.currency)}</div>
             <p className="dim" style={{ margin: "0 0 12px" }}>{p.payee_name ?? p.payee_id}</p>

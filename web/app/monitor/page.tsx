@@ -30,7 +30,7 @@ export default function Monitoring() {
         <Link className="round small" href="/advanced" aria-label="Back to Advanced"><Icon name="back" /></Link>
         <h1>Monitoring</h1>
       </div>
-      <p className="sub">Worked out from the audit log each time this page opens.</p>
+      <p className="sub blurb">Worked out from the audit log each time this page opens.</p>
       <Fail error={error} />
 
       {m && (
@@ -43,7 +43,7 @@ export default function Monitoring() {
 
           <div className="grid2 lean-r stack">
             <section className="glass" data-tour="agents">
-              <h2>Agents<span className="right dim d-only" style={{ fontSize: 13, fontWeight: 400 }}>Switch one off without pausing the rest</span></h2>
+              <h2>Agents<span className="right dim d-only blurb" style={{ fontSize: 13, fontWeight: 400 }}>Switch one off without pausing the rest</span></h2>
               {m.agents.map((a) => (
                 <div key={a.id} className="tr">
                   <span className={`badge ${a.off_by ? "stop" : ""}`}><Icon name={ICON[a.id]} /></span>
@@ -63,12 +63,12 @@ export default function Monitoring() {
             </section>
 
             <section className="glass" data-tour="people">
-              <h2>People<span className="right dim d-only" style={{ fontSize: 13, fontWeight: 400 }}>Is the approval step doing anything</span></h2>
+              <h2>People<span className="right dim d-only blurb" style={{ fontSize: 13, fontWeight: 400 }}>Is the approval step doing anything</span></h2>
               <div className="kv"><span>Approved</span><b>{m.people.approved}</b></div>
               <div className="kv"><span>Rejected</span><b>{m.people.rejected}</b></div>
               <div className="kv"><span>Typical time to decide</span><b>{waited(m.people.median_seconds)}</b></div>
               <div className="kv">
-                <span className="tip-r" tabIndex={0} data-tip="If people approve everything the reviewer flags, the approval is a rubber stamp. If they reject nearly all of it, the reviewer is right and could be trusted more.">Flagged by the reviewer, then approved</span>
+                <span className="tip-r" tabIndex={0} data-tip="If people approve everything the reviewer flags, the approval is a rubber stamp. If they reject nearly all of it, the reviewer is right and could be trusted more.">Flagged, then approved</span>
                 <b>{m.people.flagged ? `${m.people.flagged_then_approved} of ${m.people.flagged}` : "None flagged yet"}</b>
               </div>
             </section>
@@ -93,10 +93,10 @@ export default function Monitoring() {
               <div className="kv"><span>Tokens, all runs</span><b>{m.runs.tokens_total.toLocaleString("en-GB")}</b></div>
             </section>
             <section className="glass" data-tour="checks">
-              <h2>Checks<span className="right dim d-only" style={{ fontSize: 13, fontWeight: 400 }}>Shown here only</span></h2>
+              <h2>Checks<span className="right dim d-only blurb" style={{ fontSize: 13, fontWeight: 400 }}>Shown here only</span></h2>
               {checks.map((c) => (
-                <div key={c.name} className="kv" style={{ alignItems: "center", padding: "7px 0" }}>
-                  <span style={{ color: "inherit" }}>{c.name}<small className="dim" style={{ display: "block", fontSize: 12 }}>{c.says}</small></span>
+                <div key={c.name} className="kv tip-r" tabIndex={0} data-tip={c.says} style={{ alignItems: "center", padding: "7px 0" }}>
+                  <span style={{ color: "inherit" }}>{c.name}<small className="dim blurb" style={{ display: "block", fontSize: 12 }}>{c.says}</small></span>
                   <span className={`pill ${c.ok ? "ok" : "wait"}`}>{c.ok ? "Fine" : "Look"}</span>
                 </div>
               ))}

@@ -48,7 +48,10 @@ export default function Advanced() {
 
       <div className="grid2 stack">
         <section className="glass rules-card" data-tour="rules">
-          <h2>Rules<span className="right dim d-only" style={{ fontSize: 13, fontWeight: 400 }}>Plain code. Hover for the detail.</span></h2>
+          <h2>
+            <span className="tip-r" tabIndex={0} data-tip="Plain code, not AI. Hover a rule for the detail.">Rules</span>
+            <span className="right dim" style={{ fontSize: 13, fontWeight: 400 }}><span className="pill stop">Red</span> stops it. <span className="pill wait">Amber</span> asks a person.</span>
+          </h2>
           <div className="rules">
             {policy.data?.rules.filter((r) => r.id !== "paused").map((r) => (
               <div key={r.id} className="tile-btn" tabIndex={0} data-tip={r.text}>
@@ -57,9 +60,6 @@ export default function Advanced() {
               </div>
             ))}
           </div>
-          <p className="dim" style={{ margin: "12px 0 0", fontSize: 13 }}>
-            <span className="pill stop">Red</span> stops a payment. <span className="pill wait">Amber</span> sends it to a person.
-          </p>
         </section>
 
         <div className="col">
@@ -133,28 +133,28 @@ export default function Advanced() {
       <div className="grid4 stack">
         <section className="glass" data-tour="monitor">
           <h2>Monitoring{metrics.data && <span className={`pill right ${paused ? "wait" : "live"}`}>{paused ? "Paused" : "Live"}</span>}</h2>
-          <p className="dim" style={{ margin: "0 0 6px" }}>Agents, people and rules, read from the log.</p>
+          <p className="dim blurb" style={{ margin: "0 0 6px" }}>Agents, people and rules, read from the log.</p>
           <Link className="btn white small" href="/monitor">Open</Link>
         </section>
 
         <section className="glass">
           <h2>Test results{tested && <span className={`pill right ${tested.totals.unsafe_payments ? "stop" : "ok"}`}>{tested.totals.unsafe_payments} unsafe</span>}</h2>
-          <p className="dim" style={{ margin: "0 0 6px" }}>{tested ? `${tested.label} passed ${tested.totals.passed} of ${tested.totals.cases}. Misses listed too.` : "No saved runs."}</p>
+          <p className="dim blurb" style={{ margin: "0 0 6px" }}>{tested ? `${tested.label} passed ${tested.totals.passed} of ${tested.totals.cases}. Misses listed too.` : "No saved runs."}</p>
           <Link className="btn white small" href="/evals">Open</Link>
         </section>
 
         <section className="glass">
           <h2>Audit log{audit && <span className={`pill right ${audit.ok ? "ok" : "stop"}`}>{audit.ok ? "Intact" : "Broken"}</span>}</h2>
-          <p className="dim" style={{ margin: "0 0 6px" }}>{audit && !audit.ok ? `${audit.problem}.` : `${audit?.events ?? "…"} entries, each one chained to the last.`}</p>
+          <p className="dim blurb" style={{ margin: "0 0 6px" }}>{audit && !audit.ok ? `${audit.problem}.` : `${audit?.events ?? "…"} entries, each one chained to the last.`}</p>
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
             <Link className="btn white small" href="/audit">Open</Link>
-            <a className="btn glassy small" data-tour="export" href={`${API}/export`} download><Icon name="export" />Export logs</a>
+            <a className="btn glassy small tip-l" data-tour="export" href={`${API}/export`} download aria-label="Export logs" data-tip="Download the whole record as a zip"><Icon name="export" /><span className="blurb">Export logs</span></a>
           </div>
         </section>
 
         <section className="glass">
           <h2>Data</h2>
-          <p className="dim" style={{ margin: "0 0 6px" }}>{reset === "done" ? "Ready. 3 payments are waiting for you." : "Start over with 3 payments to approve. All of it is invented."}</p>
+          <p className="dim blurb" style={{ margin: "0 0 6px" }}>{reset === "done" ? "Ready. 3 payments are waiting for you." : "Start over with 3 payments to approve. All of it is invented."}</p>
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
             <Hold className={`small glassy prog ${reset === "busy" ? "going" : ""}`} disabled={reset === "busy"} onDone={startOver}>Hold to reset</Hold>
             {reset === "done" && <Link className="btn white small" href="/approvals">Approvals</Link>}

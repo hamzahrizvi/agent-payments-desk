@@ -294,7 +294,7 @@ dialog.tour::backdrop { background:none; }
   .top .add { width:auto; padding:0 20px 0 14px; border-radius:99px; gap:8px; display:flex; background:#fff; color:var(--navy); font-weight:600; }
   .top .add:hover { background:var(--cyan); }
 
-  main { padding:96px 36px 40px calc(var(--side) + 36px); }
+  main { --pt:96px; --pb:40px; --px:36px; padding:var(--pt) var(--px) var(--pb) calc(var(--side) + var(--px)); }
   .pane { max-width:1240px; }
   .head h1 { font-size:30px; }
 
@@ -442,3 +442,79 @@ dialog.cmd::backdrop { background:rgba(0,10,30,.4); backdrop-filter:blur(5px); }
 .cmd-row kbd { visibility:hidden; }
 .cmd-row[aria-selected="true"] { background:rgba(255,255,255,.13); }
 .cmd-row[aria-selected="true"] :is(kbd, .ic) { visibility:visible; color:#fff; }
+
+/* ---------- approvals: the list, and the chosen one beside it ---------- */
+.inbox-list { position:relative; }
+.inbox-list .tr { position:relative; z-index:1; }
+.inbox-list .mid :is(b, small) { white-space:normal; }
+.inbox-list .micro { position:relative; z-index:1; width:max-content; margin:10px 4px 2px; }
+.inbox-list .micro:first-of-type { margin-top:0; }
+.inbox-list .glide { background:rgba(255,255,255,.12); border-radius:14px; }
+.inbox-list.gliding .tr.on:hover { background:none; }
+.detail { scroll-margin:100px 0 110px; }
+.inbox-list, .detail-body, .fit > * { scrollbar-width:thin; scrollbar-color:rgba(255,255,255,.25) transparent; }
+@media (min-width:900px) {
+  /* the page is exactly as tall as the window: a long list or a long set of reasons scrolls inside its own card */
+  .pane:has(> .inbox, > .fit) { height:calc(100dvh - var(--pt) - var(--pb)); display:flex; flex-direction:column; }
+  .inbox, .fit { flex:1; min-height:0; grid-template-rows:minmax(0, 1fr); align-items:start; }
+  .inbox { display:grid; grid-template-columns:minmax(264px, .7fr) 1.3fr; gap:18px; margin-top:18px; }
+  .inbox > *, .fit > * { margin:0; max-height:100%; }
+  .fit > * { overflow:auto; }
+  .inbox-list { overflow:auto; }
+  .detail { display:flex; flex-direction:column; }
+  .detail-body { flex:1 1 auto; min-height:0; overflow:auto; }
+}
+
+/* ---------- a short or narrow desktop window, such as a 1024 x 768 pane: tighter, so each screen still fits without scrolling ---------- */
+@media (min-width:900px) and (max-height:860px), (min-width:900px) and (max-width:1240px) {
+  .top { padding:14px 24px 24px; }
+  main { --pt:80px; --pb:20px; --px:24px; }
+  .head { padding-top:2px; }
+  .head h1 { font-size:26px; }
+  .blurb { display:none !important; }
+  .glass { padding:14px; border-radius:20px; }
+  .glass h2 { font-size:16px; margin-bottom:6px; }
+  .grid2, .grid3, .grid4, .col, .runs, .tiles, .dash, .inbox { gap:12px; }
+  .stack, .runs, .tiles, .dash, .inbox { margin-top:12px; }
+  .kv { padding:6px 0; font-size:13.5px; }
+  .tr { padding:6px 4px; gap:12px; }
+  .tr .badge { width:36px; height:36px; font-size:14px; }
+  .tr .badge .ic { width:18px; height:18px; }
+  .tr.cols { padding:5px 4px; }
+  .line li { padding-bottom:10px; }
+  .why { font-size:13.5px; margin-top:6px; }
+  .why li { padding:2px 0; }
+  .evidence { margin-top:8px; padding:0 12px; }
+  .detail .field { padding:9px 12px; }
+  .btn { height:42px; }
+  .btn.small { height:34px; padding:0 14px; }
+  /* advanced: smaller rule tiles, and the four cards at the bottom become two rows of one line each */
+  .rules { gap:8px; }
+  .rules .tile-btn { padding:6px 4px; gap:4px; font-size:12.5px; line-height:1.25; border-radius:14px; }
+  .rules .badge { width:30px; height:30px; }
+  .rules .badge .ic { width:16px; height:16px; }
+  .grid4 { grid-template-columns:1fr 1fr; }
+  .grid4 > .glass { display:flex; align-items:center; flex-wrap:wrap; gap:8px 10px; }
+  .grid4 > .glass h2 { flex:1; margin:0; }
+  .grid4 > .glass [role="alert"] { flex-basis:100%; }
+  /* monitoring: one line under each figure, slimmer bars */
+  .run .dim { display:none; }
+  .run .what { grid-column:1; grid-row:2; text-align:left; }
+  .run .figure { grid-column:2; grid-row:1 / span 2; font-size:30px; }
+  .bars div + div { margin-top:9px; }
+  .bars p { margin-bottom:5px; font-size:13.5px; }
+}
+
+/* a narrow desktop window has no room for table columns, so rows go back to the compact list the phone uses */
+@media (min-width:900px) and (max-width:1360px) {
+  .thead { display:none; }
+  .tr.cols { display:flex; }
+  .tr.cols .c { display:none; }
+  .tr.cols .mid small { display:block; }
+}
+
+/* shorter still, such as 1280 x 720 */
+@media (min-width:900px) and (max-height:740px) {
+  main { --pt:72px; --pb:12px; }
+  .tr.cols { padding:3px 4px; }
+}

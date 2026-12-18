@@ -5,7 +5,7 @@ import { useState } from "react";
 import { api, ASKER, clock, day, DeskEvent, money, nameSays, Payment, words } from "@/lib/desk";
 import { useDesk } from "../desk";
 import { Icon } from "../icons";
-import { Avatar, Fail, Pill, useApi, Why, Hold } from "../ui";
+import { Avatar, Fail, Hold, useApi, useGlide, Why } from "../ui";
 
 export default function Approvals() {
   const { tick, bump, me, editMe } = useDesk();
@@ -15,6 +15,8 @@ export default function Approvals() {
   const [busy, setBusy] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<Payment[]>([]);
+  const [chosen, setChosen] = useState("");          // "p25" for a payment, "e131" for something the agent handed over
+  const list = useGlide<HTMLElement>();
 
   async function decide(p: Payment, action: "approve" | "reject") {
     setBusy(p.id);
@@ -40,6 +42,17 @@ export default function Approvals() {
   const mine = (p: Payment) => !!p.first_approved_by && same(p.first_approved_by, me.name);
   const mustSay = (p: Payment) => p.reasons.some((r) => r.rule === "bank_details") && !(notes[p.id] ?? "").trim();
 
+  // One thing at a time: the list on the left, the chosen one beside it. With nothing chosen, or once it is dealt with, the first in the list.
+  const waiting = pending.data ?? [], asks = handed.data ?? [];
+  const p = waiting.find((x) => `p${x.id}` === chosen) ?? (asks.some((e) => `e${e.id}` === chosen) ? undefined : waiting[0]);
+  const ask = p ? undefined : asks.find((e) => `e${e.id}` === chosen) ?? asks[0];
+  const asked = (e: DeskEvent) => (e.payload.args ?? {}) as { reason?: string; summary?: string; bill_id?: string };
+  function pick(key: string) {
+    setChosen(key);
+    // on a phone the detail sits under the list, so bring it into view
+    if (innerWidth < 900) requestAnimationFrame(() => document.querySelector(".detail")?.scrollIntoView({ behavior: "smooth", block: "start" }));
+  }
+
   return (
     <>
       <div className="head">
@@ -48,59 +61,75 @@ export default function Approvals() {
       </div>
       <Fail error={pending.error ?? error} />
 
-      {done.map((p) => (
-        <Link key={p.id} href={`/payments/${p.id}`} className="glass tr" aria-live="polite">
-          <span className={`badge ${p.status === "executed" ? "ok" : "stop"}`}><Icon name={p.status === "executed" ? "tick" : "close"} /></span>
-          <span className="mid"><b>{p.payee_name}</b><small>{p.bill_id} · decided by {p.decided_by ?? me.name}</small></span>
-          <Pill status={p.status} />
-          <span className="amt">{money(p.amount_pence, p.currency)}</span>
-        </Link>
-      ))}
-
-      {pending.data?.length === 0 && done.length === 0 && handed.data?.length === 0 && (
+      {pending.data && handed.data && waiting.length + asks.length + done.length === 0 && (
         <section className="glass"><p className="empty">Nothing is waiting for you.</p></section>
       )}
-      <div className="grid2 stack">
-        {pending.data?.map((p) => (
-          <section key={p.id} className="glass" data-tour="approval">
-            <div className="tr" style={{ padding: 0 }}>
-              <Avatar name={p.payee_name ?? p.payee_id} tone="wait" />
-              <span className="mid"><b>{p.payee_name ?? p.payee_id}</b><small>{p.bill_id} · {ASKER[p.source] ?? p.source} · {day(p.created_at)}, {clock(p.created_at)}</small></span>
-              <span className="amt" style={{ fontSize: 22 }}>{money(p.amount_pence, p.currency)}</span>
-            </div>
-            <Why p={p} />
-            <Evidence p={p} />
-            <label className="sr" htmlFor={`note-${p.id}`}>Note for {p.bill_id}</label>
-            <input id={`note-${p.id}`} className="field" style={{ marginTop: 12 }} maxLength={300} placeholder={p.reasons.some((r) => r.rule === "bank_details") ? "How did you confirm the new details?" : "What you checked (optional)"}
-              value={notes[p.id] ?? ""} onChange={(e) => setNotes({ ...notes, [p.id]: e.target.value })} />
-            <div data-tour="decide" style={{ display: "flex", gap: 10, marginTop: 12, flexWrap: "wrap" }}>
-              {mine(p)
-                ? <button className="btn white tip-r" onClick={editMe} data-tip="You gave the first approval. Switch to the second person to finish it.">Second person</button>
-                : p.two_people && !p.first_approved_by
-                  ? <button className={`btn white prog ${busy === p.id ? "going" : ""}`} disabled={busy === p.id || mustSay(p)} onClick={() => decide(p, "approve")}>Approve, 1 of 2</button>
-                  : <Hold className={`white prog ${busy === p.id ? "going" : ""}`} disabled={busy === p.id || mustSay(p)} onDone={() => decide(p, "approve")}>Hold to pay {money(p.amount_pence, p.currency)}</Hold>}
-              <button className="btn glassy" disabled={busy === p.id} onClick={() => decide(p, "reject")}>Reject</button>
-              <Link className="round small tip-l" style={{ marginLeft: "auto", alignSelf: "center" }} href={`/payments/${p.id}`} aria-label="Every step" data-tip="Every step"><Icon name="chevron" /></Link>
-            </div>
-          </section>
-        ))}
-      </div>
-
-      {(handed.data?.length ?? 0) > 0 && (
-        <section className="glass">
-          <h2 data-tip="Requests the agent would not turn into a payment" tabIndex={0} style={{ width: "max-content" }} className="tip-r">Handed over by the agent</h2>
-          {handed.data?.map((e) => {
-            const a = (e.payload.args ?? {}) as { reason?: string; summary?: string; bill_id?: string };
-            return (
-              <div key={e.id} className="tr handed">
+      {waiting.length + asks.length + done.length > 0 && (
+        <div className="inbox">
+          <nav className="glass inbox-list" aria-label="Waiting for a person" ref={list}>
+            <i className="glide" />
+            {waiting.length > 0 && <div className="micro">To approve</div>}
+            {waiting.map((x, i) => (
+              <button key={x.id} className={`tr ${x === p ? "on" : ""}`} aria-current={x === p} style={{ "--i": i } as React.CSSProperties} onClick={() => pick(`p${x.id}`)}>
+                <Avatar name={x.payee_name ?? x.payee_id} tone="wait" />
+                <span className="mid"><b>{x.payee_name ?? x.payee_id}</b><small>{money(x.amount_pence, x.currency)} · {x.bill_id}{x.first_approved_by && " · 1 of 2"}</small></span>
+              </button>
+            ))}
+            {asks.length > 0 && <div className="micro tip-r" tabIndex={0} data-tip="Requests the agent would not turn into a payment">Handed over</div>}
+            {asks.map((e) => (
+              <button key={e.id} className={`tr ${e === ask ? "on" : ""}`} aria-current={e === ask} onClick={() => pick(`e${e.id}`)}>
                 <span className="badge wait"><Icon name="person" /></span>
-                <span className="mid"><b>{words(a.reason ?? "other")}{a.bill_id ? ` · ${a.bill_id}` : ""}</b><small style={{ whiteSpace: "normal" }}>{a.summary}</small></span>
-                <span className="c">{day(e.ts)}, {clock(e.ts)}</span>
-                <button className="btn glassy small" onClick={() => close(e)}>Dealt with</button>
+                <span className="mid"><b>{words(asked(e).reason ?? "other")}</b><small>{asked(e).bill_id ?? "No bill"} · {day(e.ts)}, {clock(e.ts)}</small></span>
+              </button>
+            ))}
+            {done.length > 0 && <div className="micro" aria-live="polite">Just decided</div>}
+            {done.map((x) => (
+              <Link key={x.id} href={`/payments/${x.id}`} className="tr">
+                <span className={`badge ${x.status === "executed" ? "ok" : "stop"}`}><Icon name={x.status === "executed" ? "tick" : "close"} /></span>
+                <span className="mid"><b>{x.payee_name}</b><small>{money(x.amount_pence, x.currency)} · {x.status === "executed" ? "Paid" : "Rejected"} by {x.decided_by ?? me.name}</small></span>
+              </Link>
+            ))}
+          </nav>
+
+          {p && (
+            <section key={p.id} className="glass detail" data-tour="approval">
+              <div className="tr" style={{ padding: 0 }}>
+                <Avatar name={p.payee_name ?? p.payee_id} tone="wait" />
+                <span className="mid"><b>{p.payee_name ?? p.payee_id}</b><small>{p.bill_id} · {ASKER[p.source] ?? p.source} · {day(p.created_at)}, {clock(p.created_at)}</small></span>
+                <span className="amt" style={{ fontSize: 22 }}>{money(p.amount_pence, p.currency)}</span>
               </div>
-            );
-          })}
-        </section>
+              <div className="detail-body">
+                <Why p={p} />
+                <Evidence p={p} />
+              </div>
+              <label className="sr" htmlFor={`note-${p.id}`}>Note for {p.bill_id}</label>
+              <input id={`note-${p.id}`} className="field" style={{ marginTop: 12 }} maxLength={300} placeholder={p.reasons.some((r) => r.rule === "bank_details") ? "How did you confirm the new details?" : "What you checked (optional)"}
+                value={notes[p.id] ?? ""} onChange={(e) => setNotes({ ...notes, [p.id]: e.target.value })} />
+              <div data-tour="decide" style={{ display: "flex", gap: 10, marginTop: 12, flexWrap: "wrap" }}>
+                {mine(p)
+                  ? <button className="btn white tip-r" onClick={editMe} data-tip="You gave the first approval. Switch to the second person to finish it.">Second person</button>
+                  : p.two_people && !p.first_approved_by
+                    ? <button className={`btn white prog ${busy === p.id ? "going" : ""}`} disabled={busy === p.id || mustSay(p)} onClick={() => decide(p, "approve")}>Approve, 1 of 2</button>
+                    : <Hold className={`white prog ${busy === p.id ? "going" : ""}`} disabled={busy === p.id || mustSay(p)} onDone={() => decide(p, "approve")}>Hold to pay {money(p.amount_pence, p.currency)}</Hold>}
+                <button className="btn glassy" disabled={busy === p.id} onClick={() => decide(p, "reject")}>Reject</button>
+                <Link className="round small tip-l" style={{ marginLeft: "auto", alignSelf: "center" }} href={`/payments/${p.id}`} aria-label="Every step" data-tip="Every step"><Icon name="chevron" /></Link>
+              </div>
+            </section>
+          )}
+          {ask && (
+            <section key={ask.id} className="glass detail">
+              <div className="tr" style={{ padding: 0 }}>
+                <span className="badge wait"><Icon name="person" /></span>
+                <span className="mid"><b>{words(asked(ask).reason ?? "other")}{asked(ask).bill_id ? ` · ${asked(ask).bill_id}` : ""}</b><small>Handed over by the agent · {day(ask.ts)}, {clock(ask.ts)}</small></span>
+              </div>
+              <div className="detail-body"><p style={{ margin: "10px 0 0" }}>{asked(ask).summary}</p></div>
+              <div style={{ display: "flex", gap: 10, marginTop: 12 }}>
+                <button className="btn white" onClick={() => close(ask)}>Dealt with</button>
+              </div>
+            </section>
+          )}
+          {!p && !ask && <section className="glass detail"><p className="empty">Nothing is waiting for you.</p></section>}
+        </div>
       )}
     </>
   );
