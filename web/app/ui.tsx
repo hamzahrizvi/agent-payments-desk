@@ -106,7 +106,8 @@ export function Sheet({ title, onClose, children }: { title: string; onClose: ()
 
 /** A button that only acts once it has been held down. Let go early and the fill drains back. Space or Enter held works too. */
 export function Hold({ className = "", disabled, onDone, children }: { className?: string; disabled?: boolean; onDone: () => void; children: ReactNode }) {
-  const [down, setDown] = useState(false);
+  const [held, setDown] = useState(false);
+  const down = held && !disabled;   // pointer events still reach a greyed-out button, and it must never fire
   return (
     <button className={`btn hold ${className} ${down ? "down" : ""}`} disabled={disabled}
       onPointerDown={() => setDown(true)} onPointerUp={() => setDown(false)} onPointerLeave={() => setDown(false)} onPointerCancel={() => setDown(false)} onBlur={() => setDown(false)}
