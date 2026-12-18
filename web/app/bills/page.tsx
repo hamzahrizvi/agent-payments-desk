@@ -5,7 +5,7 @@ import { useState } from "react";
 import { Bill, BillDetail, billState, day, money, payable, STATUS } from "@/lib/desk";
 import { useDesk } from "../desk";
 import { Icon } from "../icons";
-import { Avatar, Fail, Pill, Sheet, useApi, usePager } from "../ui";
+import { Avatar, Fail, Pill, Sheet, useApi, useGlide, usePager } from "../ui";
 
 const GROUPS = [["todo", "To pay"], ["waiting", "Needs approval"], ["stopped", "Stopped"], ["paid", "Paid"], ["all", "All"]];
 const COLS = "36px minmax(0, 2fr) minmax(0, 1.1fr) 90px 124px 104px 84px";
@@ -24,11 +24,13 @@ export default function Bills() {
   const found = (data ?? []).filter((b) => `${b.id} ${b.supplier_name} ${b.invoice_no}`.toLowerCase().includes(q.trim().toLowerCase()));
   const list = found.filter((b) => show === "all" || group(b) === show).sort((a, b) => a.due_date.localeCompare(b.due_date));
   const { rows, pager, first } = usePager(list);
+  const glide = useGlide<HTMLDivElement>();
 
   return (
     <>
       <div className="head"><h1>Bills</h1></div>
-      <div className="filters">
+      <div className="filters" ref={glide}>
+        <i className="glide" />
         {GROUPS.map(([id, label]) => (
           <button key={id} className={`chip ${show === id ? "on" : ""}`} aria-pressed={show === id} onClick={() => { setShow(id); first(); }}>
             {label} <b>{found.filter((b) => id === "all" || group(b) === id).length}</b>

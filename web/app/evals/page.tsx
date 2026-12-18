@@ -5,7 +5,7 @@ import { useState } from "react";
 import { day, EvalCase, EvalRun, latestRuns, STATUS, words } from "@/lib/desk";
 import { useDesk } from "../desk";
 import { Icon } from "../icons";
-import { Fail, Sheet, useApi, usePager } from "../ui";
+import { Fail, Sheet, useApi, useGlide, usePager } from "../ui";
 
 const COLS = "36px minmax(0, 1.5fr) 110px minmax(0, 1.2fr) 100px 20px";
 const said = (s: string) => STATUS[s]?.label ?? (s === "none" ? "Not requested" : words(s));
@@ -27,6 +27,7 @@ export default function Evals() {
   const changed = (run?.cases ?? []).filter((c) => was.has(c.id) && was.get(c.id) !== c.passed);
   const worse = changed.filter((c) => !c.passed).length;
   const { rows, pager, first } = usePager(show === "all" ? run?.cases ?? [] : show === "changed" ? changed : attention, 7);
+  const glide = useGlide<HTMLDivElement>();
 
   return (
     <>
@@ -50,7 +51,8 @@ export default function Evals() {
 
       {run && (
         <section className="glass" data-tour="cases">
-          <div className="filters" style={{ margin: "0 0 8px" }}>
+          <div className="filters" style={{ margin: "0 0 8px" }} ref={glide}>
+            <i className="glide" />
             <button className={`chip ${show === "attention" ? "on" : ""}`} aria-pressed={show === "attention"} onClick={() => { setShow("attention"); first(); }}>Not passed <b>{attention.length}</b></button>
             <button className={`chip ${show === "all" ? "on" : ""}`} aria-pressed={show === "all"} onClick={() => { setShow("all"); first(); }}>All <b>{run.cases.length}</b></button>
             {before && (

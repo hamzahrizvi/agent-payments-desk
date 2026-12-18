@@ -4,7 +4,7 @@ import Link from "next/link";
 import { api, day, Monitor, RULES } from "@/lib/desk";
 import { useDesk } from "../desk";
 import { Icon } from "../icons";
-import { Fail, useApi } from "../ui";
+import { Fail, useApi, Switch } from "../ui";
 
 const secs = (ms: number | null) => (ms === null ? "No runs yet" : `${(ms / 1000).toFixed(1)} s`);
 const waited = (s: number | null) => (s === null ? "Nothing decided yet" : s < 90 ? `${s} s` : s < 5400 ? `${Math.round(s / 60)} min` : `${Math.round(s / 3600)} h`);
@@ -55,10 +55,8 @@ export default function Monitoring() {
                   </span>
                   {a.prompt && <span className="c mono tip-l" tabIndex={0} data-tip={`${a.model}. The prompt version is logged with every run.`}>{a.prompt}</span>}
                   {a.id !== "reviewer" && (
-                    <button className="chip small tip-l" onClick={() => api(`/agents/${a.id}`, { on: !!a.off_by, by: me.name }).then(bump)}
-                      data-tip={a.off_by ? "Let it ask for payments again." : `Everything it asks for is stopped and logged, and what it already has waiting cannot be approved. The other agent carries on.`}>
-                      <Icon name={a.off_by ? "play" : "block"} />{a.off_by ? "Switch on" : "Switch off"}
-                    </button>
+                    <Switch on={!a.off_by} label={a.name} onChange={(on) => api(`/agents/${a.id}`, { on, by: me.name }).then(bump)}
+                      tip={a.off_by ? "Switch on to let it ask for payments again." : "Switch off and everything it asks for is stopped and logged, and what it already has waiting cannot be approved. The other agent carries on."} />
                   )}
                 </div>
               ))}

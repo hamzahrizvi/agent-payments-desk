@@ -1,6 +1,6 @@
 "use client";
 
-import { ReactNode, useEffect, useId, useRef, useState } from "react";
+import { ReactNode, useCallback, useEffect, useId, useRef, useState } from "react";
 import { actorName, api, day, describeEvent, DeskEvent, exact, mainReasons, money, offlineReview, Payment, STATUS } from "@/lib/desk";
 import { Icon } from "./icons";
 
@@ -53,12 +53,44 @@ export function Count({ pence, currency = "GBP" }: { pence: number; currency?: s
   return <>{money(shown, currency)}</>;
 }
 
-/** The white sheet from my Plaid app: slides up from the bottom on a phone, sits in the middle on a desktop. */
+// Where the last click or key press landed, so a sheet can grow out of the thing that opened it.
+const tap = { x: 0, y: 0 };
+let pulled: HTMLElement | null = null;
+
+/** One set of page-wide listeners: remembers the last click, and leans `.magnet` buttons towards the mouse. */
+export function useMotion() {
+  useEffect(() => {
+    const click = (e: MouseEvent) => {
+      const r = e.detail === 0 && e.target instanceof Element ? e.target.getBoundingClientRect() : null;      // a key press has no position of its own
+      tap.x = r ? r.left + r.width / 2 : e.clientX;
+      tap.y = r ? r.top + r.height / 2 : e.clientY;
+    };
+    const move = (e: PointerEvent) => {
+      const el = e.pointerType === "mouse" && e.target instanceof Element ? e.target.closest<HTMLElement>(".magnet") : null;
+      if (pulled && pulled !== el) { pulled.style.removeProperty("--mx"); pulled.style.removeProperty("--my"); }
+      pulled = el;
+      if (!el) return;
+      const r = el.getBoundingClientRect();
+      el.style.setProperty("--mx", (((e.clientX - r.left) / r.width - .5) * 10).toFixed(1));
+      el.style.setProperty("--my", (((e.clientY - r.top) / r.height - .5) * 8).toFixed(1));
+    };
+    document.addEventListener("click", click, true);
+    document.addEventListener("pointermove", move);
+    return () => { document.removeEventListener("click", click, true); document.removeEventListener("pointermove", move); };
+  }, []);
+}
+
+/** Point a dialog's opening animation at the last click. */
+export function growFromTap(d: HTMLElement) {
+  d.style.transformOrigin = `${tap.x - d.offsetLeft}px ${tap.y - d.offsetTop}px`;
+}
+
+/** The white sheet from my Plaid app: slides up from the bottom on a phone, grows out of the button that opened it on a desktop. */
 export function Sheet({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
   const ref = useRef<HTMLDialogElement>(null), id = useId();
   useEffect(() => {
     const d = ref.current;
-    if (d && !d.open) d.showModal();
+    if (d && !d.open) { d.showModal(); growFromTap(d); }
   }, []);
   return (
     <dialog ref={ref} className="sheet" aria-labelledby={id} onClose={onClose} onClick={(e) => { if (e.target === ref.current) ref.current?.close(); }}>
@@ -70,6 +102,52 @@ export function Sheet({ title, onClose, children }: { title: string; onClose: ()
       <div className="sheet-body">{children}</div>
     </dialog>
   );
+}
+
+/** A button that only acts once it has been held down. Let go early and the fill drains back. Space or Enter held works too. */
+export function Hold({ className = "", disabled, onDone, children }: { className?: string; disabled?: boolean; onDone: () => void; children: ReactNode }) {
+  const [down, setDown] = useState(false);
+  return (
+    <button className={`btn hold ${className} ${down ? "down" : ""}`} disabled={disabled}
+      onPointerDown={() => setDown(true)} onPointerUp={() => setDown(false)} onPointerLeave={() => setDown(false)} onPointerCancel={() => setDown(false)} onBlur={() => setDown(false)}
+      onKeyDown={(e) => { if ((e.key === " " || e.key === "Enter") && !e.repeat) setDown(true); }} onKeyUp={() => setDown(false)}
+      onContextMenu={(e) => e.preventDefault()}
+      onTransitionEnd={(e) => { if (down && e.target instanceof HTMLElement && e.target.tagName === "I") { setDown(false); onDone(); } }}>
+      <i aria-hidden="true" /><span>{children}</span>
+    </button>
+  );
+}
+
+/** An on/off switch. The knob stretches as it slides and lands round. */
+export function Switch({ on, label, tip, disabled, onChange, tour }: { on: boolean; label: string; tip?: string; disabled?: boolean; onChange: (on: boolean) => void; tour?: string }) {
+  return (
+    <button role="switch" aria-checked={on} aria-label={label} data-tip={tip} data-tour={tour} disabled={disabled} className="switch tip-l"
+      onClick={(e) => { e.currentTarget.dataset.moved = "1"; onChange(!on); }}><i /></button>
+  );
+}
+
+/** The highlight behind the chosen tab slides to it: the front edge goes first and the back catches up.
+ *  Put the returned ref on the row, give the row an `<i className="glide" />`, and mark the chosen child `.on`. */
+export function useGlide<T extends HTMLElement>() {
+  const ref = useRef<T>(null);
+  const place = useCallback(() => {
+    const box = ref.current, on = box?.querySelector<HTMLElement>(":scope > .on");
+    if (!box) return;
+    box.classList.toggle("gliding", !!on);
+    if (!on) return;
+    const at = on.offsetTop * 10000 + on.offsetLeft;
+    if (Number(box.dataset.at) !== at) box.dataset.dir = at < Number(box.dataset.at ?? 0) ? "back" : "fwd";
+    box.dataset.at = String(at);
+    for (const [k, v] of [["t", on.offsetTop], ["l", on.offsetLeft], ["r", box.clientWidth - on.offsetLeft - on.offsetWidth], ["b", box.clientHeight - on.offsetTop - on.offsetHeight]] as const)
+      box.style.setProperty(`--g${k}`, `${v}px`);
+  }, []);
+  useEffect(place);                                   // after every render: the chosen tab, or its width, may have changed
+  useEffect(() => {
+    const ro = new ResizeObserver(place);
+    if (ref.current) ro.observe(ref.current);
+    return () => ro.disconnect();
+  }, [place]);
+  return ref;
 }
 
 /** Why the desk did what it did with one payment: the rules that fired and the second review. */

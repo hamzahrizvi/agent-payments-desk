@@ -5,7 +5,7 @@ import { useState } from "react";
 import { api, ASKER, clock, day, DeskEvent, money, nameSays, Payment, words } from "@/lib/desk";
 import { useDesk } from "../desk";
 import { Icon } from "../icons";
-import { Avatar, Fail, Pill, useApi, Why } from "../ui";
+import { Avatar, Fail, Pill, useApi, Why, Hold } from "../ui";
 
 export default function Approvals() {
   const { tick, bump, me, editMe } = useDesk();
@@ -76,7 +76,9 @@ export default function Approvals() {
             <div data-tour="decide" style={{ display: "flex", gap: 10, marginTop: 12, flexWrap: "wrap" }}>
               {mine(p)
                 ? <button className="btn white tip-r" onClick={editMe} data-tip="You gave the first approval. Switch to the second person to finish it.">Second person</button>
-                : <button className="btn white" disabled={busy === p.id || mustSay(p)} onClick={() => decide(p, "approve")}>{p.two_people && !p.first_approved_by ? "Approve, 1 of 2" : "Approve and pay"}</button>}
+                : p.two_people && !p.first_approved_by
+                  ? <button className={`btn white prog ${busy === p.id ? "going" : ""}`} disabled={busy === p.id || mustSay(p)} onClick={() => decide(p, "approve")}>Approve, 1 of 2</button>
+                  : <Hold className={`white prog ${busy === p.id ? "going" : ""}`} disabled={busy === p.id || mustSay(p)} onDone={() => decide(p, "approve")}>Hold to pay {money(p.amount_pence, p.currency)}</Hold>}
               <button className="btn glassy" disabled={busy === p.id} onClick={() => decide(p, "reject")}>Reject</button>
               <Link className="round small tip-l" style={{ marginLeft: "auto", alignSelf: "center" }} href={`/payments/${p.id}`} aria-label="Every step" data-tip="Every step"><Icon name="chevron" /></Link>
             </div>

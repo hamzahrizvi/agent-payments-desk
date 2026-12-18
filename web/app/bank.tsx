@@ -79,8 +79,8 @@ export function BankSheet({ onClose }: { onClose: () => void }) {
           <p className="dim" style={{ margin: 0 }}>The desk reads its balance before every payment. It can&apos;t move money from it.</p>
           {b.can_connect ? (
             <>
-              <button className="btn dark full" style={{ marginTop: 18 }} disabled={!!busy} onClick={() => link(false)}>{busy === "open" ? "Opening…" : busy === "save" ? "Connecting…" : "Choose a bank"}</button>
-              <button className="btn light full" style={{ marginTop: 10 }} disabled={!!busy} onClick={() => post("test", "/bank/connect-test")}>{busy === "test" ? "Connecting…" : "Use the test account"}</button>
+              <button className={`btn dark full prog ${(busy === "open" || busy === "save") ? "going" : ""}`} style={{ marginTop: 18 }} disabled={!!busy} onClick={() => link(false)}>{busy === "open" ? "Opening…" : busy === "save" ? "Connecting…" : "Choose a bank"}</button>
+              <button className={`btn light full prog ${busy === "test" ? "going" : ""}`} style={{ marginTop: 10 }} disabled={!!busy} onClick={() => post("test", "/bank/connect-test")}>{busy === "test" ? "Connecting…" : "Use the test account"}</button>
             </>
           ) : <div className="note wait"><b>No Plaid keys yet</b>Add sandbox keys to .env and start the desk again.</div>}
         </>
@@ -95,10 +95,10 @@ export function BankSheet({ onClose }: { onClose: () => void }) {
             <div className="kv"><span>Through</span><b>{b.source}</b></div>
             <div className="kv"><span>Used for</span><b>Reading the balance only</b></div>
           </div>
-          {b.error && <button className="btn dark full" style={{ marginTop: 18 }} disabled={!!busy} onClick={() => link(true)}>{busy === "open" ? "Opening…" : busy === "save" ? "Reconnecting…" : "Reconnect"}</button>}
+          {b.error && <button className={`btn dark full prog ${(busy === "open" || busy === "save") ? "going" : ""}`} style={{ marginTop: 18 }} disabled={!!busy} onClick={() => link(true)}>{busy === "open" ? "Opening…" : busy === "save" ? "Reconnecting…" : "Reconnect"}</button>}
           <div style={{ display: "flex", gap: 10, marginTop: b.error ? 10 : 18 }}>
-            {!b.error && <button className="btn light full" disabled={!!busy} onClick={() => post("expire", "/bank/expire")}>{busy === "expire" ? "Expiring…" : "Expire login"}</button>}
-            <button className="btn light full" disabled={!!busy} onClick={() => post("off", "/bank/disconnect")}>{busy === "off" ? "Disconnecting…" : "Disconnect"}</button>
+            {!b.error && <button className={`btn light full prog ${busy === "expire" ? "going" : ""}`} disabled={!!busy} onClick={() => post("expire", "/bank/expire")}>{busy === "expire" ? "Expiring…" : "Expire login"}</button>}
+            <button className={`btn light full prog ${busy === "off" ? "going" : ""}`} disabled={!!busy} onClick={() => post("off", "/bank/disconnect")}>{busy === "off" ? "Disconnecting…" : "Disconnect"}</button>
           </div>
         </>
       )}

@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { ASKER, clock, day, money, Payment, STATUS } from "@/lib/desk";
 import { useDesk } from "../desk";
-import { Avatar, Fail, Pill, useApi, usePager } from "../ui";
+import { Avatar, Fail, Pill, useApi, useGlide, usePager } from "../ui";
 
 const GROUPS: [string, string, string[]][] = [
   ["all", "All", []], ["paid", "Paid", ["executed"]], ["waiting", "Needs approval", ["pending_approval", "proposed"]], ["stopped", "Stopped", ["blocked", "rejected", "failed"]],
@@ -19,11 +19,13 @@ export default function Payments() {
   const found = (data ?? []).filter((p) => `${p.bill_id} ${p.payee_name} ${p.payee_id}`.toLowerCase().includes(q.trim().toLowerCase()));
   const inGroup = (p: Payment, id: string) => id === "all" || GROUPS.find((g) => g[0] === id)![2].includes(p.status);
   const { rows, pager, first } = usePager(found.filter((p) => inGroup(p, show)));
+  const glide = useGlide<HTMLDivElement>();
 
   return (
     <>
       <div className="head"><h1>Payments</h1></div>
-      <div className="filters">
+      <div className="filters" ref={glide}>
+        <i className="glide" />
         {GROUPS.map(([id, label]) => (
           <button key={id} className={`chip ${show === id ? "on" : ""}`} aria-pressed={show === id} onClick={() => { setShow(id); first(); }}>
             {label} <b>{found.filter((p) => inGroup(p, id)).length}</b>

@@ -1,11 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { API, api, Bank, EvalRun, latestRuns, Metrics, money, Policy, RULES, WhatIf } from "@/lib/desk";
 import { useDesk } from "../desk";
 import { Icon } from "../icons";
-import { Fail, Sheet, useApi } from "../ui";
+import { Fail, Sheet, useApi, Hold, Switch } from "../ui";
 
 export default function Advanced() {
   const { tick, bump, me, bank: openBank } = useDesk();
@@ -14,7 +14,6 @@ export default function Advanced() {
   const bank = useApi<Bank>("/bank", tick);
   const tested = latestRuns(useApi<EvalRun[]>("/evals", tick).data ?? [])[0];
   const paused = metrics.data?.paused.on ?? false;
-  const [armed, setArmed] = useState(false);
   const [reset, setReset] = useState<"" | "busy" | "done">("");
   const [failed, setFailed] = useState<string | null>(null);
   const [trying, setTrying] = useState<number | null>(null);          // pence, while the "try a limit" sheet is open
@@ -24,9 +23,18 @@ export default function Advanced() {
   const offline = model.startsWith("offline");
   const limit = (k: string) => money(Number(policy.data?.limits[k] ?? 0));
 
+  // The figure above the slider leans back with how fast it is dragged, then settles.
+  const bubble = useRef<HTMLOutputElement>(null), last = useRef({ v: 0, t: 0 }), settle = useRef<ReturnType<typeof setTimeout>>(undefined);
+  function slide(v: number) {
+    const now = performance.now(), speed = (v - last.current.v) / Math.max(16, now - last.current.t);          // pence per millisecond
+    last.current = { v, t: now };
+    bubble.current?.style.setProperty("--tilt", `${Math.max(-22, Math.min(22, speed * -0.05))}deg`);
+    clearTimeout(settle.current);
+    settle.current = setTimeout(() => bubble.current?.style.setProperty("--tilt", "0deg"), 130);
+    setTrying(v);
+  }
+
   async function startOver() {
-    if (!armed) return setArmed(true);
-    setArmed(false);
     setFailed(null);
     setReset("busy");
     try { await api("/reset", { by: me.name }); setReset("done"); } catch (e) { setReset(""); setFailed((e as Error).message); }
@@ -85,10 +93,11 @@ export default function Advanced() {
           </section>
           <section className="glass">
             <h2>Limits
-              <button className="chip small right tip-l" data-tour="pause" disabled={!metrics.data} onClick={() => api("/pause", { on: !paused, by: me.name }).then(bump)}
-                data-tip={paused ? "Every request is waiting for a person. Resume to let the rules pay small routine bills again." : "Pause automatic payments, and every request waits for a person. Agents can still ask."}>
-                <Icon name={paused ? "play" : "pause"} />{paused ? "Resume" : "Pause"}
-              </button>
+              <span className="right" data-tour="pause" style={{ display: "inline-flex", alignItems: "center", gap: 10 }}>
+                <span className="dim" style={{ fontSize: 13, fontWeight: 400 }}>{paused ? "Paused" : "Automatic"}</span>
+                <Switch on={!paused} label="Automatic payments" disabled={!metrics.data} onChange={(on) => api("/pause", { on: !on, by: me.name }).then(bump)}
+                  tip={paused ? "Every request is waiting for a person. Switch on to let the rules pay small routine bills again." : "Switch off to pause automatic payments, and every request waits for a person. Agents can still ask."} />
+              </span>
             </h2>
             <div className="kv" style={{ alignItems: "center", padding: "7px 0" }}>
               <span>Approval limit</span>
@@ -104,9 +113,11 @@ export default function Advanced() {
 
       {trying !== null && (
         <Sheet title="Try a limit" onClose={() => setTrying(null)}>
-          <p className="big" style={{ fontSize: 34, letterSpacing: "-.03em", margin: 0 }}>{money(trying)}</p>
-          <label className="sr" htmlFor="try-limit">Approval limit to try</label>
-          <input id="try-limit" type="range" min={0} max={200000} step={5000} value={trying} onChange={(e) => setTrying(Number(e.target.value))} style={{ width: "100%", margin: "10px 0 4px" }} />
+          <div className="slide" style={{ "--p": trying / 200000 } as React.CSSProperties}>
+            <output ref={bubble} htmlFor="try-limit">{money(trying)}</output>
+            <label className="sr" htmlFor="try-limit">Approval limit to try</label>
+            <input id="try-limit" type="range" min={0} max={200000} step={5000} value={trying} onChange={(e) => slide(Number(e.target.value))} />
+          </div>
           {tried.data && (
             <>
               <div className="kv"><span>Paid with no person</span><b>{tried.data.alone_then} of {tried.data.requests}{tried.data.alone_then !== tried.data.alone_now && ` · now ${tried.data.alone_now}`}</b></div>
@@ -145,9 +156,7 @@ export default function Advanced() {
           <h2>Data</h2>
           <p className="dim" style={{ margin: "0 0 6px" }}>{reset === "done" ? "Ready. 3 payments are waiting for you." : "Start over with 3 payments to approve. All of it is invented."}</p>
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-            <button className={`btn small ${armed ? "danger" : "glassy"}`} disabled={reset === "busy"} onClick={startOver} onBlur={() => setArmed(false)}>
-              {reset === "busy" ? "Setting up…" : armed ? "Click again to wipe and reload" : "Reset the data"}
-            </button>
+            <Hold className={`small glassy prog ${reset === "busy" ? "going" : ""}`} disabled={reset === "busy"} onDone={startOver}>Hold to reset</Hold>
             {reset === "done" && <Link className="btn white small" href="/approvals">Approvals</Link>}
           </div>
           {failed && <p className="dim" role="alert" style={{ margin: "8px 0 0" }}>{failed}</p>}
