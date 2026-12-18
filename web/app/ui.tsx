@@ -24,8 +24,13 @@ export function Pill({ status }: { status: string }) {
   return <span className={`pill ${s.tone}`}>{s.label}</span>;
 }
 
+// ponytail: the kind of business is guessed from words in its name. Give the supplier record a `kind` when names stop saying it.
+const TRADES: [RegExp, string][] = [
+  [/courier|freight|haulage|logistic|deliver/i, "truck"], [/\bIT\b|tech|software|comput/i, "computer"], [/clean/i, "clean"], [/cater|food|kitchen|bakery/i, "food"],
+  [/energy|power|electric|\bgas\b/i, "bolt"], [/print/i, "print"], [/consult|legal|account|advis/i, "work"], [/office|suppl|stationer/i, "box"],
+];
 export function Avatar({ name, tone = "" }: { name: string; tone?: string }) {
-  return <span className={`badge ${tone}`} aria-hidden="true">{(name.trim()[0] ?? "?").toUpperCase()}</span>;
+  return <span className={`badge ${tone}`} aria-hidden="true"><Icon name={TRADES.find(([words]) => words.test(name))?.[1] ?? "store"} /></span>;
 }
 
 export function Fail({ error }: { error: string | null }) {

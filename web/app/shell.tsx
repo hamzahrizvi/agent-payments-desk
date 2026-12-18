@@ -6,7 +6,7 @@ import { ReactNode, useEffect, useRef, useState } from "react";
 import { Bill, Metrics, money, payable } from "@/lib/desk";
 import { DeskProvider, useDesk } from "./desk";
 import { Icon } from "./icons";
-import { growFromTap, useApi, useGlide, useMotion } from "./ui";
+import { useApi, useGlide, useMotion } from "./ui";
 
 // The sidebar in groups: what needs you, then the money, then the workings.
 const TOP = [
@@ -32,7 +32,7 @@ const initials = (name: string) => name.split(/\s+/).filter(Boolean).slice(0, 2)
 type Cmd = { label: string; icon: string; hint?: string; run: () => void };
 
 /** Quick actions: type a few letters, arrow to a line, Enter. Every line is something the desk already does elsewhere. */
-function Palette({ waiting, grow, onClose }: { waiting: number; grow: boolean; onClose: () => void }) {
+function Palette({ waiting, onClose }: { waiting: number; onClose: () => void }) {
   const router = useRouter();
   const { ask, about, bank, editMe, setQ, tick } = useDesk();
   const bills = useApi<Bill[]>("/bills", tick).data ?? [];
@@ -41,8 +41,8 @@ function Palette({ waiting, grow, onClose }: { waiting: number; grow: boolean; o
   const [at, setAt] = useState(0);
   useEffect(() => {
     const d = ref.current;
-    if (d && !d.open) { d.showModal(); if (grow) growFromTap(d); }          // opened by the keyboard, it grows from its own middle
-  }, [grow]);
+    if (d && !d.open) d.showModal();
+  }, []);
 
   const has = (label: string) => label.toLowerCase().includes(text.trim().toLowerCase());
   const go = (href: string) => () => router.push(href);
@@ -102,11 +102,11 @@ function Frame({ children }: { children: ReactNode }) {
   const router = useRouter();
   const { tick, bump, q, setQ, ask, me, editMe, about } = useDesk();
   const [spin, setSpin] = useState(false);
-  const [jump, setJump] = useState<"" | "key" | "click">("");
+  const [jump, setJump] = useState(false);          // quick actions, Ctrl K
   const nav = useGlide<HTMLElement>();
   useMotion();
   useEffect(() => {
-    const key = (e: KeyboardEvent) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") { e.preventDefault(); setJump((j) => (j ? "" : "key")); } };
+    const key = (e: KeyboardEvent) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") { e.preventDefault(); setJump((j) => !j); } };
     addEventListener("keydown", key);
     return () => removeEventListener("keydown", key);
   }, []);
@@ -124,7 +124,7 @@ function Frame({ children }: { children: ReactNode }) {
   return (
     <>
       <header className="top">
-        <button className="round m-only" onClick={about} aria-label="About"><Icon name="info" /></button>
+        <button className="round tip-b tip-r" data-tip="About and tours" onClick={about} aria-label="About"><Icon name="info" /></button>
         <button className="avatar m-only" onClick={editMe} aria-label="Profile">{initials(me.name)}</button>
         <span className="page d-only">{here}</span>
         <label className="search">
@@ -139,8 +139,7 @@ function Frame({ children }: { children: ReactNode }) {
       </header>
 
       <aside className="side">
-        <div className="brand-row d-only"><Link href="/" className="brand"><i />Payments Desk</Link><button className="chip small" onClick={about}>About</button></div>
-        <button className="jump d-only" onClick={() => setJump("click")}><Icon name="search" />Quick actions<kbd>Ctrl K</kbd></button>
+        <div className="brand-row d-only"><Link href="/" className="brand"><i />Payments Desk</Link></div>
         <nav className="nav" aria-label="Sections" ref={nav}>
           <i className="glide" />
           {TOP.map(item)}
@@ -156,7 +155,7 @@ function Frame({ children }: { children: ReactNode }) {
       </aside>
 
       <main><div className="pane" key={path}>{children}</div></main>
-      {jump && <Palette waiting={waiting} grow={jump === "click"} onClose={() => setJump("")} />}
+      {jump && <Palette waiting={waiting} onClose={() => setJump(false)} />}
     </>
   );
 }
