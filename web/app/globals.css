@@ -319,12 +319,15 @@ dialog.tour::backdrop { background:none; }
   .tr.cols + .tr.cols { border-top:1px solid rgba(255,255,255,.05); }
 
   .grid2 { display:grid; grid-template-columns:1fr 1fr; gap:18px; align-items:stretch; }
-  .grid2 > *, .grid3 > * { margin-top:0; }
+  .grid2 > *, .grid3 > *, .grid4 > * { margin-top:0; }
   .col { display:flex; flex-direction:column; gap:18px; }
   .col > .glass { margin-top:0; }
   .col > .glass:last-child { flex:1; }
+  .grid2.lean-r { grid-template-columns:1.4fr 1fr; }
   .grid2.lean { grid-template-columns:minmax(300px, .8fr) 1.4fr; align-items:start; }
   .grid3 { display:grid; grid-template-columns:repeat(3, 1fr); gap:18px; align-items:stretch; }
+  .rules .tile-btn { padding:10px 8px; }
+  .grid4 { display:grid; grid-template-columns:repeat(auto-fit, minmax(210px, 1fr)); gap:18px; align-items:stretch; }
   .runs { grid-template-columns:repeat(3, 1fr); gap:18px; margin-top:18px; }
   .tiles { grid-template-columns:repeat(4, 1fr); gap:18px; margin-top:18px; }
   .stack { margin-top:18px; }

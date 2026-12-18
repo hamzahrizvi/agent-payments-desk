@@ -18,7 +18,7 @@ const TOURS: Tour[] = [
     { href: "/bills", at: "list", title: "Bills", text: "Every invoice that came in. Click one to compare its bank details with the ones on record." },
     { href: "/payments", at: "list", title: "Payments", text: "Everything that was asked for and how it ended: paid, waiting or stopped." },
     { href: "/approvals", at: "approval", title: "Approvals", text: "The one place a payment gets approved, and only a person can do it." },
-    { href: "/suppliers", at: "list", title: "Suppliers", text: "Who can be paid. The agent can read this list but not change it." },
+    { href: "/suppliers", at: "list", title: "Suppliers", text: "Who can be paid, and whose name each account is held in. The name check is simulated. The agent can read this list but not change it." },
     { href: "/advanced", at: "rules", title: "Rules", text: "The checks every payment goes through. Hover or tap one for the detail." },
     { href: "/advanced", at: "connections", title: "Connections", text: "The AI model and the bank. Connect a bank and its live balance is read before each payment. Only a person can do that." },
   ] },
@@ -31,9 +31,9 @@ const TOURS: Tour[] = [
   ] },
   { name: "Approving a payment", icon: "check", about: "When a person steps in", stops: [
     { href: "/", at: "nav-approvals", title: "Something needs you", text: "The number is how many things are waiting for a person." },
-    { href: "/approvals", at: "approval", title: "Read the reasons", text: "Each line is a rule that wants a person to look. Below it: the usual amount, and the account that will be paid." },
+    { href: "/approvals", at: "approval", title: "Read the reasons", text: "Each line is a rule that wants a person to look. Below it: the usual amount, the account that will be paid and whose name it is in." },
     { href: "/approvals", at: "decide", title: "Decide", text: "Add a note, then approve or reject. New bank details always need one. The stop rules run again before anything is paid." },
-    { href: "/approvals", at: "me", title: "Your name goes on it", text: "Every decision is recorded with who made it. Click to change the name." },
+    { href: "/approvals", at: "me", title: "Your name goes on it", text: "Every decision is recorded with who made it. Above £2,000 a second, different person has to approve too. Click to change the name." },
     { href: "/advanced", at: "pause", title: "Stop everything", text: "Pause automatic payments and every request waits for a person, however small." },
   ] },
   { name: "The paper trail", icon: "shield", about: "Proof of what happened", stops: [
@@ -41,6 +41,8 @@ const TOURS: Tour[] = [
     { href: "/audit", at: "list", title: "One log for everything", text: "Agents, rules, people and the bank all write to the same log." },
     { href: "/audit", at: "chain", title: "Tamper check", text: "Each entry is locked to the one before it, so changing an old one shows up here." },
     { href: "/evals", at: "runs", title: "Tested, misses included", text: "A real AI model, then an agent that obeys any invoice, with the rules on and off." },
+    { href: "/monitor", at: "agents", title: "One switch per agent", text: "Switch one agent off and everything it asks for is stopped and logged. The other carries on." },
+    { href: "/monitor", at: "people", title: "Is the approval real", text: "How often people overrule the reviewer, and how long they take. If everything gets approved, the step is a rubber stamp." },
     { href: "/advanced", at: "export", title: "Take it with you", text: "Export logs downloads the whole record as a zip." },
   ] },
 ];

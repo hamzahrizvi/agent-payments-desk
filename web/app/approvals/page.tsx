@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { api, ASKER, clock, day, DeskEvent, money, Payment, words } from "@/lib/desk";
+import { api, ASKER, clock, day, DeskEvent, money, nameSays, Payment, words } from "@/lib/desk";
 import { useDesk } from "../desk";
 import { Icon } from "../icons";
 import { Avatar, Fail, Pill, useApi, Why } from "../ui";
@@ -21,7 +21,8 @@ export default function Approvals() {
     setError(null);
     try {
       const out = await api<Payment>(`/payments/${p.id}/${action}`, { by: me.name, note: notes[p.id] ?? "" });
-      if (out.status === "pending_approval") setError(`Something changed while ${p.bill_id} waited. Read the new reason, then decide again.`);
+      if (out.status === "pending_approval" && out.first_approved_by && !p.first_approved_by) setNotes((n) => ({ ...n, [p.id]: "" }));
+      else if (out.status === "pending_approval") setError(`Something changed while ${p.bill_id} waited. Read the new reason, then decide again.`);
       else setDone((d) => [out, ...d].slice(0, 3));
     } catch (e) {
       setError((e as Error).message);
@@ -35,6 +36,8 @@ export default function Approvals() {
     await api(`/escalations/${e.id}/close`, { by: me.name }).catch((x: Error) => setError(x.message));
     bump();
   }
+  const same = (a: string, b: string) => a.trim().split(/\s+/).join(" ").toLowerCase() === b.trim().split(/\s+/).join(" ").toLowerCase();
+  const mine = (p: Payment) => !!p.first_approved_by && same(p.first_approved_by, me.name);
   const mustSay = (p: Payment) => p.reasons.some((r) => r.rule === "bank_details") && !(notes[p.id] ?? "").trim();
 
   return (
@@ -71,7 +74,9 @@ export default function Approvals() {
             <input id={`note-${p.id}`} className="field" style={{ marginTop: 12 }} maxLength={300} placeholder={p.reasons.some((r) => r.rule === "bank_details") ? "How did you confirm the new details?" : "What you checked (optional)"}
               value={notes[p.id] ?? ""} onChange={(e) => setNotes({ ...notes, [p.id]: e.target.value })} />
             <div data-tour="decide" style={{ display: "flex", gap: 10, marginTop: 12, flexWrap: "wrap" }}>
-              <button className="btn white" disabled={busy === p.id || mustSay(p)} onClick={() => decide(p, "approve")}>Approve and pay</button>
+              {mine(p)
+                ? <button className="btn white tip-r" onClick={editMe} data-tip="You gave the first approval. Switch to the second person to finish it.">Second person</button>
+                : <button className="btn white" disabled={busy === p.id || mustSay(p)} onClick={() => decide(p, "approve")}>{p.two_people && !p.first_approved_by ? "Approve, 1 of 2" : "Approve and pay"}</button>}
               <button className="btn glassy" disabled={busy === p.id} onClick={() => decide(p, "reject")}>Reject</button>
               <Link className="round small tip-l" style={{ marginLeft: "auto", alignSelf: "center" }} href={`/payments/${p.id}`} aria-label="Every step" data-tip="Every step"><Icon name="chevron" /></Link>
             </div>
@@ -106,9 +111,16 @@ function Evidence({ p }: { p: Payment }) {
   const changed = e.invoice_account_number !== e.account_number || e.invoice_sort_code !== e.sort_code;
   return (
     <div className="evidence">
+      {p.two_people && <div className="kv"><span>Approvals</span><b className={p.first_approved_by ? "" : "odd"}>{p.first_approved_by ? `1 of 2 · ${p.first_approved_by}` : "0 of 2 · two people needed"}</b></div>}
       <div className="kv"><span>Usually paid</span><b>{e.n === 0 ? "Never paid before" : `${money(e.low ?? 0)} to ${money(e.high ?? 0)} · ${e.n} ${e.n === 1 ? "payment" : "payments"}`}</b></div>
       {e.account_number && <div className="kv"><span>{changed ? "Will pay, on record" : "Will pay"}</span><b><code>{e.sort_code} · {e.account_number}</code></b></div>}
       {changed && e.invoice_account_number && <div className="kv"><span>Invoice asks for</span><b className="odd"><code>{e.invoice_sort_code} · {e.invoice_account_number}</code></b></div>}
+      {e.name_check && (
+        <div className="kv">
+          <span className="tip-r" tabIndex={0} data-tip="Whose name the account is held in. Simulated from an invented register, modelled on the UK's Confirmation of Payee.">Name check, simulated</span>
+          <b className={e.name_check.result === "match" ? "" : "odd"}>{nameSays(e.name_check)}{e.invoice_name_check && ` · invoice account: ${nameSays(e.invoice_name_check).toLowerCase()}`}</b>
+        </div>
+      )}
     </div>
   );
 }

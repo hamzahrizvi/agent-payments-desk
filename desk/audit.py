@@ -57,6 +57,6 @@ def _payment_not_in_log(con: sqlite3.Connection) -> int | None:
             (p.status = 'executed') != EXISTS (SELECT 1 FROM events e WHERE e.payment_id = p.id AND e.type = 'executed')
             OR (p.status = 'rejected') != EXISTS (SELECT 1 FROM events e WHERE e.payment_id = p.id AND e.type = 'rejected')
             OR (p.decided_by IS NOT NULL AND NOT EXISTS (SELECT 1 FROM events e WHERE e.payment_id = p.id AND e.actor = 'human:' || p.decided_by))
-            OR (p.decided_by IS NULL AND EXISTS (SELECT 1 FROM events e WHERE e.payment_id = p.id AND e.actor LIKE 'human:%'))
+            OR (p.decided_by IS NULL AND EXISTS (SELECT 1 FROM events e WHERE e.payment_id = p.id AND e.actor LIKE 'human:%' AND e.type != 'first_approval'))
         ) ORDER BY p.id LIMIT 1""").fetchone()
     return r["id"] if r else None

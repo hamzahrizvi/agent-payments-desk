@@ -249,6 +249,7 @@ def test_a_large_payment_needs_two_different_people(tb):
     assert "two_people" in rules(p)
     one = tb.approve(p["id"], "Sam Okafor", "Order confirmed with IT.")
     assert one["status"] == "pending_approval" and one["first_approved_by"] == "Sam Okafor"
+    assert audit.verify(tb.con)["ok"]                                  # one approval of two is not a decision yet
     assert tb.approve(p["id"], " sam  okafor ") == {"error": "second_person_required"}     # the same person, typed differently
     done = tb.approve(p["id"], "Priya Nair")
     assert done["status"] == "executed" and done["decided_by"] == "Priya Nair"

@@ -1,10 +1,10 @@
 "use client";
 
-import { day, money, Payee } from "@/lib/desk";
+import { day, money, NAME_CHECK, nameSays, Payee } from "@/lib/desk";
 import { useDesk } from "../desk";
 import { Avatar, Fail, useApi, usePager } from "../ui";
 
-const COLS = "36px minmax(0, 2fr) minmax(0, 1.2fr) 90px 80px 80px 110px 90px";
+const COLS = "36px minmax(0, 1.5fr) 176px 128px 76px 76px 56px 104px 84px";
 
 export default function Suppliers() {
   const { tick, q } = useDesk();
@@ -21,13 +21,14 @@ export default function Suppliers() {
       <Fail error={error} />
       <section className="glass" data-tour="list">
         <div className="thead" style={{ "--cols": COLS } as React.CSSProperties}>
-          <span /><span>Supplier</span><span>Bank on record</span><span>Status</span><span className="r">Open bills</span><span className="r">Paid</span><span className="r">Total paid</span><span className="r">Last paid</span>
+          <span /><span>Supplier</span><span>Bank on record</span><span className="tip-b" tabIndex={0} data-tip="Whose name each account is held in. Simulated, modelled on Confirmation of Payee.">Name check</span><span>Status</span><span className="r">Open bills</span><span className="r">Paid</span><span className="r">Total paid</span><span className="r">Last paid</span>
         </div>
         {rows.map((s, i) => (
           <div key={s.id} className="tr cols" style={{ "--cols": COLS, "--i": i } as React.CSSProperties}>
             <Avatar name={s.name} />
             <span className="mid"><b>{s.name}</b><small>{s.id} · {s.paid_count} paid · {money(s.paid_pence)}</small></span>
             <span className="c mono">{s.sort_code} · ••••{s.account_number.slice(-4)}</span>
+            <span className="d-only"><span className={`pill tip-r ${NAME_CHECK[s.name_check.result].tone}`} tabIndex={0} data-tip={`Simulated. ${nameSays(s.name_check)}.`}>{NAME_CHECK[s.name_check.result].label}</span></span>
             <span className="d-only"><span className={`pill ${s.active ? "ok" : "stop"}`}>{s.active ? "Active" : "Off"}</span></span>
             <span className="c r">{s.open_bills}</span>
             <span className="c r">{s.paid_count}</span>

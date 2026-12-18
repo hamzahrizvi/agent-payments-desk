@@ -2,6 +2,13 @@
 export const API = process.env.NEXT_PUBLIC_DESK_API ?? "http://127.0.0.1:8000";
 
 export type Reason = { rule: string; outcome: string; text: string };
+/** The simulated account name check: whose name the account is held in. A close match gives the name back, a no match does not. */
+export type NameCheck = { result: "match" | "close_match" | "no_match" | "unavailable"; registered: string | null };
+export const NAME_CHECK: Record<NameCheck["result"], { label: string; tone: string }> = {
+  match: { label: "Name matches", tone: "ok" }, close_match: { label: "Close match", tone: "wait" },
+  no_match: { label: "Another name", tone: "stop" }, unavailable: { label: "No answer", tone: "wait" },
+};
+export const nameSays = (c: NameCheck) => (c.result === "match" ? "Name matches" : c.result === "close_match" ? `Held as ${c.registered}` : c.result === "no_match" ? "Held in another name" : "No answer");
 export type Review = { risk: "low" | "medium" | "high"; flags: string[]; summary: string };
 export type Payment = {
   id: number; bill_id: string; payee_id: string; payee_name: string | null;
@@ -9,8 +16,10 @@ export type Payment = {
   reasons: Reason[]; review: Review | null; decided_by: string | null; decision_note: string | null;
   rail_ref: string | null; failure: string | null; source: string; run_id: string | null;
   created_at: string; executed_at: string | null;
+  /** Above the two-person line: who gave the first approval, if anyone has. */
+  two_people?: boolean; first_approved_by?: string | null;
   /** Only on payments waiting for a person: what this supplier is usually paid, and both sets of bank details. */
-  evidence?: { n: number; low: number | null; high: number | null; sort_code?: string; account_number?: string; invoice_sort_code?: string; invoice_account_number?: string };
+  evidence?: { n: number; low: number | null; high: number | null; sort_code?: string; account_number?: string; invoice_sort_code?: string; invoice_account_number?: string; name_check?: NameCheck; invoice_name_check?: NameCheck };
 };
 export type DeskEvent = {
   id: number; ts: string; run_id: string | null; payment_id: number | null;
@@ -27,7 +36,15 @@ export type BillDetail = Bill & {
 };
 export type Payee = {
   id: string; name: string; sort_code: string; account_number: string; active: number;
-  paid_count: number; paid_pence: number; last_paid: string | null; open_bills: number;
+  paid_count: number; paid_pence: number; last_paid: string | null; open_bills: number; name_check: NameCheck;
+};
+export type Monitor = {
+  requests: number; alone: number; held: number; stopped: number; handed_over: number;
+  people: { approved: number; rejected: number; median_seconds: number | null; flagged: number; flagged_then_approved: number };
+  runs: { n: number; ms_median: number | null; ms_p95: number | null; tokens_median: number | null; tokens_total: number };
+  rules: { rule: string; n: number }[]; pause_last_tested: string | null; audit: Verify;
+  agents: { id: string; name: string; role: string; model: string | null; prompt: string | null; tools: string[]; requests: number;
+    alone?: number; held?: number; stopped?: number; off_by?: string | null; failed?: number; low?: number; medium?: number; high?: number }[];
 };
 export type Verify = { ok: boolean; events: number; broken_at: number | null; problem: string | null };
 export type Metrics = {
@@ -118,14 +135,18 @@ export const ASKER: Record<string, string> = { requester: "Agent", external_agen
 export const RULES: Record<string, { name: string; icon: string }> = {
   payee: { name: "Known supplier", icon: "store" },
   bill: { name: "Valid bill", icon: "bill" },
+  duplicate: { name: "Duplicate", icon: "refresh" },
   amount: { name: "Exact amount", icon: "equal" },
   ceiling: { name: "Hard ceiling", icon: "block" },
   bank_details: { name: "Bank details", icon: "bank" },
+  name_check: { name: "Name check", icon: "check" },
   auto_limit: { name: "Approval limit", icon: "person" },
+  two_people: { name: "Two people", icon: "people" },
   daily_cap: { name: "Daily cap", icon: "clock" },
   first_payment: { name: "First payment", icon: "add" },
   asked: { name: "Asked for", icon: "search" },
   history: { name: "Past decisions", icon: "list" },
+  agent: { name: "Agent switch", icon: "spark" },
   paused: { name: "Paused", icon: "pause" },
   funds: { name: "Bank balance", icon: "insights" },
   review: { name: "Second review", icon: "shield" },
@@ -171,6 +192,9 @@ export function describeEvent(e: DeskEvent): Step {
       return p.outcome === "auto_approve" ? { tone: "ok", title: "Checked the rules", detail: "Within every limit" }
         : p.outcome === "blocked" ? { tone: "stop", title: "Checked the rules", detail: "A rule stops this payment" }
         : { tone: "wait", title: "Checked the rules", detail: "A person has to approve" };
+    case "first_approval": return { tone: "wait", title: "First approval of two", detail: said(p.note) ?? "A second person has to approve as well", quiet: true };
+    case "agent_off": return { tone: "stop", title: "Switched an agent off", detail: ASKER[String(p.agent)] ?? String(p.agent), quiet: true };
+    case "agent_on": return { tone: "ok", title: "Switched an agent back on", detail: ASKER[String(p.agent)] ?? String(p.agent), quiet: true };
     case "approved": return { tone: "ok", title: "Approved", detail: said(p.note), quiet: true };
     case "rejected": return { tone: "stop", title: "Rejected", detail: said(p.note), quiet: true };
     case "new_warning": return { tone: "wait", title: "New warning before approval", detail: ((p.reasons ?? []) as Reason[]).map((r) => r.text).join(" ") };

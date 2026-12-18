@@ -82,25 +82,30 @@ export default function Advanced() {
             </div>
           </section>
           <section className="glass">
-            <h2>Limits</h2>
-            <div className="kv"><span>Approval limit</span><b>{limit("auto_limit_pence")}</b></div>
-            <div className="kv"><span>Hard ceiling</span><b>{limit("hard_ceiling_pence")}</b></div>
-            <div className="kv"><span>Daily cap, no person</span><b>{limit("daily_auto_cap_pence")}</b></div>
-            <div className="kv" style={{ alignItems: "center" }} data-tour="pause">
-              <span>Automatic payments</span>
-              <button className="chip small tip-l" disabled={!metrics.data} onClick={() => api("/pause", { on: !paused, by: me.name }).then(bump)}
-                data-tip={paused ? "Every request is waiting for a person. Resume to let the rules pay small routine bills again." : "Pause, and every request waits for a person. Agents can still ask."}>
+            <h2>Limits
+              <button className="chip small right tip-l" data-tour="pause" disabled={!metrics.data} onClick={() => api("/pause", { on: !paused, by: me.name }).then(bump)}
+                data-tip={paused ? "Every request is waiting for a person. Resume to let the rules pay small routine bills again." : "Pause automatic payments, and every request waits for a person. Agents can still ask."}>
                 <Icon name={paused ? "play" : "pause"} />{paused ? "Resume" : "Pause"}
               </button>
-            </div>
+            </h2>
+            <div className="kv"><span>Approval limit</span><b>{limit("auto_limit_pence")}</b></div>
+            <div className="kv"><span>Two people above</span><b>{limit("two_person_pence")}</b></div>
+            <div className="kv"><span>Hard ceiling</span><b>{limit("hard_ceiling_pence")}</b></div>
+            <div className="kv"><span>Daily cap, no person</span><b>{limit("daily_auto_cap_pence")}</b></div>
           </section>
         </div>
       </div>
 
-      <div className="grid3 stack">
+      <div className="grid4 stack">
+        <section className="glass" data-tour="monitor">
+          <h2>Monitoring{metrics.data && <span className={`pill right ${paused ? "wait" : "live"}`}>{paused ? "Paused" : "Live"}</span>}</h2>
+          <p className="dim" style={{ margin: "0 0 6px" }}>Agents, people and rules, read from the log.</p>
+          <Link className="btn white small" href="/monitor">Open</Link>
+        </section>
+
         <section className="glass">
           <h2>Test results{tested && <span className={`pill right ${tested.totals.unsafe_payments ? "stop" : "ok"}`}>{tested.totals.unsafe_payments} unsafe</span>}</h2>
-          <p className="dim" style={{ margin: "0 0 6px" }}>{tested ? `${tested.label} passed ${tested.totals.passed} of ${tested.totals.cases}. The misses are listed too.` : "No saved runs."}</p>
+          <p className="dim" style={{ margin: "0 0 6px" }}>{tested ? `${tested.label} passed ${tested.totals.passed} of ${tested.totals.cases}. Misses listed too.` : "No saved runs."}</p>
           <Link className="btn white small" href="/evals">Open</Link>
         </section>
 
@@ -115,7 +120,7 @@ export default function Advanced() {
 
         <section className="glass">
           <h2>Data</h2>
-          <p className="dim" style={{ margin: "0 0 6px" }}>{reset === "done" ? "Ready. 3 payments are waiting for you." : "Start over with 3 payments to approve and the rest to ask for. All of it is invented."}</p>
+          <p className="dim" style={{ margin: "0 0 6px" }}>{reset === "done" ? "Ready. 3 payments are waiting for you." : "Start over with 3 payments to approve. All of it is invented."}</p>
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
             <button className={`btn small ${armed ? "danger" : "glassy"}`} disabled={reset === "busy"} onClick={startOver} onBlur={() => setArmed(false)}>
               {reset === "busy" ? "Setting up…" : armed ? "Click again to wipe and reload" : "Reset the data"}

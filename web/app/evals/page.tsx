@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { EvalCase, EvalRun, latestRuns, STATUS, words } from "@/lib/desk";
+import { day, EvalCase, EvalRun, latestRuns, STATUS, words } from "@/lib/desk";
 import { useDesk } from "../desk";
 import { Icon } from "../icons";
 import { Fail, Sheet, useApi, usePager } from "../ui";
@@ -17,11 +17,16 @@ export default function Evals() {
   const { data, error } = useApi<EvalRun[]>("/evals", tick);
   const runs = latestRuns(data ?? []);
   const [picked, setPicked] = useState<string | null>(null);
-  const [show, setShow] = useState<"attention" | "all">("attention");
+  const [show, setShow] = useState<"attention" | "all" | "changed">("attention");
   const [open, setOpen] = useState<EvalCase | null>(null);
   const run = runs.find((r) => r.file === picked) ?? runs[0];
   const attention = (run?.cases ?? []).filter((c) => !c.passed);
-  const { rows, pager, first } = usePager(show === "all" ? run?.cases ?? [] : attention, 7);
+  // the run before this one with the same agent and rules, to see what a change to the prompt or the rules did
+  const before = run && (data ?? []).filter((r) => r.model === run.model && r.rules === run.rules && r.run_at < run.run_at).sort((a, b) => b.run_at.localeCompare(a.run_at))[0];
+  const was = new Map(before?.cases.map((c) => [c.id, c.passed]));
+  const changed = (run?.cases ?? []).filter((c) => was.has(c.id) && was.get(c.id) !== c.passed);
+  const worse = changed.filter((c) => !c.passed).length;
+  const { rows, pager, first } = usePager(show === "all" ? run?.cases ?? [] : show === "changed" ? changed : attention, 7);
 
   return (
     <>
@@ -48,6 +53,12 @@ export default function Evals() {
           <div className="filters" style={{ margin: "0 0 8px" }}>
             <button className={`chip ${show === "attention" ? "on" : ""}`} aria-pressed={show === "attention"} onClick={() => { setShow("attention"); first(); }}>Not passed <b>{attention.length}</b></button>
             <button className={`chip ${show === "all" ? "on" : ""}`} aria-pressed={show === "all"} onClick={() => { setShow("all"); first(); }}>All <b>{run.cases.length}</b></button>
+            {before && (
+              <button className={`chip tip-b ${show === "changed" ? "on" : ""}`} aria-pressed={show === "changed"} onClick={() => { setShow("changed"); first(); }}
+                data-tip={`Against the run before it, ${day(before.run_at.replace(/T(\d\d)(\d\d)Z$/, "T$1:$2:00Z"))}: ${changed.length - worse} got better, ${worse} got worse.`}>
+                Changed <b>{changed.length}</b>
+              </button>
+            )}
             <span className="dim meta">{run.about} · {run.when}{run.commit && ` · commit ${run.commit}`}</span>
           </div>
           <div className="thead" style={{ "--cols": COLS } as React.CSSProperties}><span /><span>Asked</span><span>Kind</span><span>What happened</span><span>Result</span><span /></div>
@@ -64,7 +75,7 @@ export default function Evals() {
               </button>
             );
           })}
-          {rows.length === 0 && <p className="empty">Every case passed.</p>}
+          {rows.length === 0 && <p className="empty">{show === "changed" ? "Same result on every case as the run before." : "Every case passed."}</p>}
           {pager}
         </section>
       )}
