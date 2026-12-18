@@ -28,7 +28,7 @@ export default function Home() {
   const balance = !m ? null : !m.bank ? m.balance_pence : bank?.available_pence ?? null;
   const handed = m?.escalations ?? 0;
   const short = !!m && balance !== null && due > balance;
-  const top = Math.max(1, ...(m?.spend ?? []).map((s) => s.pence));
+  const total = Math.max(1, (m?.spend ?? []).reduce((n, s) => n + s.pence, 0));
   const n = waiting.length;
   // The heading is the state of the desk, and the one button beside it is the next thing to do.
   const state = n > 0 ? `${n} ${n === 1 ? "payment is" : "payments are"} waiting for you` : handed > 0 ? `${handed} ${handed === 1 ? "request" : "requests"} to look at` : "All clear";
@@ -122,14 +122,14 @@ export default function Home() {
 
         <section className="glass">
           <h2>Paid by supplier<span className="right dim" style={{ fontSize: 13, fontWeight: 400 }}>All time</span></h2>
-          <div className="bars">
-            {(m?.spend ?? []).slice(0, 4).map((s) => (
-              <div key={s.name}>
-                <p><span>{s.name}</span><b>{money(s.pence)}</b></p>
-                <i style={{ "--w": `${Math.round((s.pence / top) * 100)}%` } as React.CSSProperties} />
-              </div>
-            ))}
-          </div>
+          {!m && [0, 1, 2].map((i) => <span key={i} className="skel row" />)}
+          {(m?.spend ?? []).slice(0, 3).map((s, i) => (
+            <Link key={s.name} href="/suppliers" className="tr" style={{ "--i": i } as React.CSSProperties}>
+              <Avatar name={s.name} />
+              <span className="mid"><b>{s.name}</b><small>{Math.round((s.pence / total) * 100)}% of all paid</small></span>
+              <span className="amt">{money(s.pence)}</span>
+            </Link>
+          ))}
         </section>
       </div>
     </>

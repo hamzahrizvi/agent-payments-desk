@@ -123,10 +123,14 @@ export function Hold({ className = "", disabled, onDone, children }: { className
 }
 
 /** An on/off switch. The knob stretches as it slides and lands round. */
+/** Flips the moment it is clicked; goes back if the server answers otherwise. */
 export function Switch({ on, label, tip, disabled, onChange, tour }: { on: boolean; label: string; tip?: string; disabled?: boolean; onChange: (on: boolean) => void; tour?: string }) {
+  const [want, setWant] = useState<boolean | null>(null), [seen, setSeen] = useState(on);
+  if (seen !== on) { setSeen(on); setWant(null); }
+  const shown = want ?? on;
   return (
-    <button role="switch" aria-checked={on} aria-label={label} data-tip={tip} data-tour={tour} disabled={disabled} className="switch tip-l"
-      onClick={(e) => { e.currentTarget.dataset.moved = "1"; onChange(!on); }}><i /></button>
+    <button role="switch" aria-checked={shown} aria-label={label} data-tip={tip} data-tour={tour} disabled={disabled} className="switch tip-l"
+      onClick={() => { setWant(!shown); onChange(!shown); }}><i /></button>
   );
 }
 
