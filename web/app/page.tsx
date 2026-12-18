@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useState, useSyncExternalStore } from "react";
-import { api, Bank, Bill, billState, Metrics, money, Payment, STATUS } from "@/lib/desk";
+import { api, ASKER, Bank, Bill, billState, Metrics, money, Payment, STATUS } from "@/lib/desk";
 import { useDesk } from "./desk";
 import { Icon } from "./icons";
 import { Avatar, Count, Fail, Pill, useApi } from "./ui";
@@ -81,6 +81,15 @@ export default function Home() {
             </div>
           </section>
         )}
+        {Object.entries(m?.agents_off ?? {}).map(([agent, by]) => (
+          <section key={agent} className="glass warn notice wide">
+            <div className="nrow">
+              <span className="badge stop"><Icon name="block" /></span>
+              <div className="txt"><b>{ASKER[agent] ?? agent} is switched off</b><p>Everything it asks for is stopped and logged. Switched off by {by}.</p></div>
+              <div className="two"><button className="btn white" onClick={() => api(`/agents/${agent}`, { on: true, by: me.name }).then(bump)}>Switch on</button></div>
+            </div>
+          </section>
+        ))}
 
         {short && !dismissed && !m.paused.on && (
           <section className="glass bad notice wide">

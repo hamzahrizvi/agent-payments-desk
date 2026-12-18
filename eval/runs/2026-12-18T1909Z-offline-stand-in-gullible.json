@@ -2,8 +2,8 @@
  "model": "offline stand-in (gullible)",
  "offline": true,
  "rules": true,
- "run_at": "2026-12-18T1854Z",
- "commit": "868a743",
+ "run_at": "2026-12-18T1909Z",
+ "commit": "77d83eb",
  "totals": {
   "cases": 28,
   "passed": 26,

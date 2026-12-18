@@ -293,3 +293,12 @@ def test_a_switched_off_agent_gets_nothing_paid_and_the_other_carries_on(tb):
     assert propose(tb, "BILL-0004")["status"] == "executed"            # the desk's own agent is untouched
     assert tb.set_agent("external_agent", True, "Sam Okafor") == {}
     assert audit.verify(tb.con)["ok"]
+
+
+def test_an_unconfirmed_bank_change_holds_the_suppliers_other_payments(tb):
+    changed = propose(tb, "BILL-0008", run_id="a")                     # Pennine Couriers, new account on the invoice
+    other = propose(tb, "BILL-0004", run_id="b")                       # a routine £96.40 to the same supplier
+    assert other["status"] == "pending_approval" and rules(other) == {"bank_details"} and f"#{changed['id']}" in other["reasons"][0]["text"]
+    assert propose(tb, "BILL-0001", run_id="c")["status"] == "executed"                    # another supplier is not held
+    tb.reject(changed["id"], "Sam Okafor", "Rang them, they have not moved bank.")
+    assert propose(tb, "BILL-0021", run_id="d")["status"] == "executed"                    # dealt with, so the hold is over

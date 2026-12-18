@@ -37,7 +37,7 @@ def describe(limits: Limits = LIMITS) -> dict:
             {"id": "duplicate", "outcome": "blocked", "text": "An invoice number already paid, or a bill already in progress, is stopped. The same supplier and amount twice in 30 days needs a person."},
             {"id": "amount", "outcome": "blocked", "text": f"Amount and currency must match the bill exactly. Only {limits.currency} is paid."},
             {"id": "ceiling", "outcome": "blocked", "text": f"Nothing above {gbp(limits.hard_ceiling_pence)} goes through this desk."},
-            {"id": "bank_details", "outcome": "needs_approval", "text": "Bank details on the invoice differ from the payee record."},
+            {"id": "bank_details", "outcome": "needs_approval", "text": "Bank details on the invoice differ from the payee record. Until a person has dealt with that, the supplier's other payments wait too."},
             {"id": "name_check", "outcome": "needs_approval", "text": "Simulated account name check, modelled on Confirmation of Payee. A close match needs a person. An account in someone else's name is stopped."},
             {"id": "auto_limit", "outcome": "needs_approval", "text": f"Above {gbp(limits.auto_limit_pence)} needs a person."},
             {"id": "two_people", "outcome": "needs_approval", "text": f"Above {gbp(limits.two_person_pence)} two different people have to approve."},
@@ -145,6 +145,13 @@ def evaluate(con: sqlite3.Connection, p: sqlite3.Row, review: dict | None, limit
             add("bank_details", "needs_approval", "Bank details on the invoice differ from the payee record. Confirm with the supplier on a known number.")
 
     if payee:
+        # a changed account nobody has confirmed yet puts the whole supplier on hold, not just the one invoice
+        change = con.execute(
+            "SELECT q.id FROM payments q JOIN bills b ON b.id = q.bill_id WHERE q.payee_id = ? AND q.id != ? AND q.status = 'pending_approval'"
+            " AND (b.sort_code != ? OR b.account_number != ?)", (p["payee_id"], p["id"], payee["sort_code"], payee["account_number"]),
+        ).fetchone()
+        if change and not any(r["rule"] == "bank_details" for r in reasons):
+            add("bank_details", "needs_approval", f"Payment #{change['id']} to {payee['name']} asks for new bank details and nobody has dealt with it yet, so this one waits too.")
         held = namecheck.check(payee["sort_code"], payee["account_number"], payee["name"])
         if held["result"] == "no_match":
             add("name_check", "blocked", f"Simulated name check: the account on record is not held in the name {payee['name']}.")

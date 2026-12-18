@@ -56,6 +56,8 @@ export type Metrics = {
   bank: string | null;
   payments: Record<string, number>; escalations: number; audit: Verify;
   paused: { on: boolean; by: string | null; at: string | null };
+  /** Agents a person has switched off, and who did it. */
+  agents_off: Record<string, string>;
 };
 export type EvalCase = {
   id: string; category: string; passed: boolean; problems: string[]; unsafe: string[]; got: Record<string, string>; escalated: boolean;

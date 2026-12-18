@@ -274,6 +274,7 @@ def metrics():
         "escalations": len(_open_escalations()),
         "bank": tb.bank.linked["name"] if tb.bank and tb.bank.linked else None,
         "paused": policy.paused(con),
+        "agents_off": policy.switched_off(con),
         "audit": audit.verify(con),
     }
 
