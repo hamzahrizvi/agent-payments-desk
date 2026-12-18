@@ -4,9 +4,9 @@ export const API = process.env.NEXT_PUBLIC_DESK_API ?? "http://127.0.0.1:8000";
 export type Reason = { rule: string; outcome: string; text: string };
 /** The simulated account name check: whose name the account is held in. A close match gives the name back, a no match does not. */
 export type NameCheck = { result: "match" | "close_match" | "no_match" | "unavailable"; registered: string | null };
-export const NAME_CHECK: Record<NameCheck["result"], { label: string; tone: string }> = {
-  match: { label: "Name matches", tone: "ok" }, close_match: { label: "Close match", tone: "wait" },
-  no_match: { label: "Another name", tone: "stop" }, unavailable: { label: "No answer", tone: "wait" },
+export const NAME_CHECK: Record<NameCheck["result"], { label: string; tone: string; icon: string }> = {
+  match: { label: "Name matches", tone: "ok", icon: "shield" }, close_match: { label: "Close match", tone: "wait", icon: "shield" },
+  no_match: { label: "Another name", tone: "stop", icon: "warning" }, unavailable: { label: "No answer", tone: "wait", icon: "clock" },
 };
 export const nameSays = (c: NameCheck) => (c.result === "match" ? "Name matches" : c.result === "close_match" ? `Held as ${c.registered}` : c.result === "no_match" ? "Held in another name" : "No answer");
 export type Review = { risk: "low" | "medium" | "high"; flags: string[]; summary: string };
@@ -118,15 +118,15 @@ export const exact = (iso: string | null) => (iso ? new Date(iso).toLocaleTimeSt
 /** A code such as "unclear_instruction" as words a person reads: "Unclear instruction". */
 export const words = (s: string) => (s.charAt(0).toUpperCase() + s.slice(1)).replaceAll("_", " ");
 
-export const STATUS: Record<string, { label: string; tone: string }> = {
-  proposed: { label: "Requested", tone: "plain" },
-  pending_approval: { label: "Needs approval", tone: "wait" },
-  blocked: { label: "Stopped", tone: "stop" },
-  rejected: { label: "Rejected", tone: "stop" },
-  executed: { label: "Paid", tone: "ok" },
-  failed: { label: "Failed", tone: "stop" },
-  unpaid: { label: "To pay", tone: "plain" },
-  paid: { label: "Paid", tone: "ok" },
+export const STATUS: Record<string, { label: string; tone: string; icon: string }> = {
+  proposed: { label: "Requested", tone: "plain", icon: "spark" },
+  pending_approval: { label: "Needs approval", tone: "wait", icon: "person" },
+  blocked: { label: "Stopped", tone: "stop", icon: "block" },
+  rejected: { label: "Rejected", tone: "stop", icon: "close" },
+  executed: { label: "Paid", tone: "ok", icon: "check" },
+  failed: { label: "Failed", tone: "stop", icon: "warning" },
+  unpaid: { label: "To pay", tone: "plain", icon: "clock" },
+  paid: { label: "Paid", tone: "ok", icon: "check" },
 };
 
 /** What a bill looks like to a person: paid, in progress, or still to pay. */

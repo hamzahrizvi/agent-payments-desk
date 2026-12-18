@@ -4,12 +4,12 @@ import Link from "next/link";
 import { useState } from "react";
 import { ASKER, clock, day, money, Payment, STATUS } from "@/lib/desk";
 import { useDesk } from "../desk";
-import { Avatar, Fail, Pill, useApi, useGlide, usePager } from "../ui";
+import { Avatar, Fail, StatusIcon, useApi, useGlide, usePager } from "../ui";
 
 const GROUPS: [string, string, string[]][] = [
   ["all", "All", []], ["paid", "Paid", ["executed"]], ["waiting", "Needs approval", ["pending_approval", "proposed"]], ["stopped", "Stopped", ["blocked", "rejected", "failed"]],
 ];
-const COLS = "36px minmax(0, 1fr) 104px 110px 150px 130px 104px 20px";
+const COLS = "36px minmax(0, 1fr) 104px 110px 150px 44px 104px 20px";
 
 export default function Payments() {
   const { tick, q, ask } = useDesk();
@@ -45,7 +45,7 @@ export default function Payments() {
             <span className="c mono">{p.bill_id}</span>
             <span className="c">{ASKER[p.source] ?? p.source}</span>
             <span className="c">{day(p.created_at)}, {clock(p.created_at)}</span>
-            <span className="d-only"><Pill status={p.status} /></span>
+            <span className="d-only"><StatusIcon status={p.status} /></span>
             <span className="amt">{money(p.amount_pence, p.currency)}</span>
             <span className="c">›</span>
           </Link>

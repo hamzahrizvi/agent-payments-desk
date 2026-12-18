@@ -24,6 +24,15 @@ export function Pill({ status }: { status: string }) {
   return <span className={`pill ${s.tone}`}>{s.label}</span>;
 }
 
+/** A state as a small icon in a row. The words are on hover, and read out. */
+export function State({ icon, tone, says }: { icon: string; tone: string; says: string }) {
+  return <span className={`state tip-l ${tone}`} tabIndex={0} role="img" aria-label={says} data-tip={says}><Icon name={icon} /></span>;
+}
+export function StatusIcon({ status }: { status: string }) {
+  const s = STATUS[status] ?? { label: status, tone: "plain", icon: "clock" };
+  return <State icon={s.icon} tone={s.tone} says={s.label} />;
+}
+
 // ponytail: the kind of business is guessed from words in its name. Give the supplier record a `kind` when names stop saying it.
 const TRADES: [RegExp, string][] = [
   [/courier|freight|haulage|logistic|deliver/i, "truck"], [/\bIT\b|tech|software|comput/i, "computer"], [/clean/i, "clean"], [/cater|food|kitchen|bakery/i, "food"],

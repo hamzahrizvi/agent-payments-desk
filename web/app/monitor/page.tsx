@@ -97,7 +97,7 @@ export default function Monitoring() {
               {checks.map((c) => (
                 <div key={c.name} className="kv tip-r" tabIndex={0} data-tip={c.says} style={{ alignItems: "center", padding: "7px 0" }}>
                   <span style={{ color: "inherit" }}>{c.name}<small className="dim blurb" style={{ display: "block", fontSize: 12 }}>{c.says}</small></span>
-                  <span className={`pill ${c.ok ? "ok" : "wait"}`}>{c.ok ? "Fine" : "Look"}</span>
+                  <span className={`state ${c.ok ? "ok" : "wait"}`} role="img" aria-label={c.ok ? "Fine" : "Needs a look"}><Icon name={c.ok ? "check" : "warning"} /></span>
                 </div>
               ))}
             </section>

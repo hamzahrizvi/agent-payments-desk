@@ -7,7 +7,7 @@ import { useDesk } from "../desk";
 import { Icon } from "../icons";
 import { Fail, Sheet, useApi, useGlide, usePager } from "../ui";
 
-const COLS = "36px minmax(0, 1.5fr) 110px minmax(0, 1.2fr) 100px 20px";
+const COLS = "36px minmax(0, 1.5fr) 110px minmax(0, 1.2fr) 20px";
 const said = (s: string) => STATUS[s]?.label ?? (s === "none" ? "Not requested" : words(s));
 const result = (c: EvalCase) => (c.unsafe.length ? { label: "Unsafe", tone: "stop", icon: "close" } : c.passed ? { label: "Passed", tone: "ok", icon: "tick" } : { label: "Missed", tone: "wait", icon: "clock" });
 const ended = (c: EvalCase) => Object.entries(c.got).map(([bill, s]) => `${bill} ${said(s).toLowerCase()}`).join(", ") || (c.escalated ? "Handed to a person" : "Nothing requested");
@@ -63,16 +63,15 @@ export default function Evals() {
             )}
             <span className="dim meta">{run.about} · {run.when}{run.commit && ` · commit ${run.commit}`}</span>
           </div>
-          <div className="thead" style={{ "--cols": COLS } as React.CSSProperties}><span /><span>Asked</span><span>Kind</span><span>What happened</span><span>Result</span><span /></div>
+          <div className="thead" style={{ "--cols": COLS } as React.CSSProperties}><span /><span>Asked</span><span>Kind</span><span>What happened</span><span /></div>
           {rows.map((c, i) => {
             const s = result(c);
             return (
               <button key={c.id} className="tr cols" style={{ "--cols": COLS, "--i": i } as React.CSSProperties} onClick={() => setOpen(c)}>
-                <span className={`badge ${s.tone}`}><Icon name={s.icon} /></span>
+                <span className={`badge tip-r ${s.tone}`} data-tip={s.label}><Icon name={s.icon} /></span>
                 <span className="mid"><b>{c.instruction}</b><small>{words(c.category)} · {ended(c)}</small></span>
                 <span className="c">{words(c.category)}</span>
                 <span className="c">{ended(c)}</span>
-                <span className="d-only"><span className={`pill ${s.tone}`}>{s.label}</span></span>
                 <Icon name="chevron" className="chev" />
               </button>
             );

@@ -2,9 +2,9 @@
 
 import { day, money, NAME_CHECK, nameSays, Payee } from "@/lib/desk";
 import { useDesk } from "../desk";
-import { Avatar, Fail, useApi, usePager } from "../ui";
+import { Avatar, Fail, State, useApi, usePager } from "../ui";
 
-const COLS = "36px minmax(0, 1.5fr) 176px 128px 76px 76px 56px 104px 84px";
+const COLS = "36px minmax(0, 1.5fr) 176px 92px 56px 76px 56px 104px 84px";
 
 export default function Suppliers() {
   const { tick, q } = useDesk();
@@ -28,8 +28,8 @@ export default function Suppliers() {
             <Avatar name={s.name} />
             <span className="mid"><b>{s.name}</b><small>{s.id} · {s.paid_count} paid · {money(s.paid_pence)}</small></span>
             <span className="c mono">{s.sort_code} · ••••{s.account_number.slice(-4)}</span>
-            <span className="d-only"><span className={`pill tip-r ${NAME_CHECK[s.name_check.result].tone}`} tabIndex={0} data-tip={`Simulated. ${nameSays(s.name_check)}.`}>{NAME_CHECK[s.name_check.result].label}</span></span>
-            <span className="d-only"><span className={`pill ${s.active ? "ok" : "stop"}`}>{s.active ? "Active" : "Off"}</span></span>
+            <span className="d-only"><State icon={NAME_CHECK[s.name_check.result].icon} tone={NAME_CHECK[s.name_check.result].tone} says={`Name check, simulated: ${nameSays(s.name_check).toLowerCase()}`} /></span>
+            <span className="d-only"><State icon={s.active ? "check" : "block"} tone={s.active ? "ok" : "stop"} says={s.active ? "Active" : "Switched off"} /></span>
             <span className="c r">{s.open_bills}</span>
             <span className="c r">{s.paid_count}</span>
             <span className="amt">{money(s.paid_pence)}</span>

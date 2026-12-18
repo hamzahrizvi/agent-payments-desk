@@ -19,7 +19,7 @@ button { font:inherit; color:inherit; background:none; border:0; padding:0; curs
 a { color:inherit; text-decoration:none; }
 input, textarea, select { font:inherit; }
 :focus-visible { outline:2px solid var(--aqua); outline-offset:3px; }
-.ic { width:24px; height:24px; fill:currentColor; flex:none; }
+.ic { width:24px; height:24px; fill:none; stroke:currentColor; stroke-width:1.5; stroke-linecap:round; stroke-linejoin:round; flex:none; }
 .sr { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
 @media (max-width:599px) { .d-only { display:none !important; } }
 @media (min-width:600px) { .m-only { display:none !important; } }
@@ -51,6 +51,11 @@ input, textarea, select { font:inherit; }
 .round.busy .ic { animation:spin .9s linear infinite; }
 .round.small { width:36px; height:36px; }
 .round.small .ic { width:20px; height:20px; }
+.round.go { background:none; box-shadow:inset 0 0 0 1px rgba(255,255,255,.45); } .round.go:hover { background:#fff; color:var(--navy); box-shadow:none; }
+/* a status shown as a small icon: the word is on hover */
+.state { flex:none; width:28px; height:28px; display:inline-grid; place-items:center; color:var(--dim); }
+.state .ic { width:20px; height:20px; }
+.state.ok { color:var(--good); } .state.wait { color:var(--amber); } .state.stop { color:var(--bad); }
 .round:disabled { opacity:.35; cursor:default; }
 
 /* ---------- side: floating pill at the bottom on phones, a full sidebar on desktop ---------- */
@@ -343,8 +348,6 @@ dialog.tour::backdrop { background:none; }
 
 /* icons move a little under the pointer */
 .nav a .ic, .round .ic, .chip .ic, .tr .badge { transition:transform .3s var(--ease); }
-.nav a:hover .ic { transform:scale(1.14) rotate(-5deg); }
-.round:hover:not(.busy) .ic { transform:rotate(18deg); }
 a.tr:hover .badge, button.tr:hover .badge, .tr.cols:hover .badge { transform:scale(1.08); }
 .glass { transition:border-color .3s; }
 .glass:hover { border-color:rgba(255,255,255,.24); }
@@ -500,6 +503,7 @@ dialog.cmd::backdrop { background:rgba(0,10,30,.4); backdrop-filter:blur(5px); }
 @media (min-width:600px) and (max-width:1360px) {
   .thead { display:none; }
   .tr.cols { display:flex; }
+  .tr.cols .amt { min-width:88px; }
   .tr.cols .c { display:none; }
   .tr.cols .mid small { display:block; }
 }

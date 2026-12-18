@@ -5,10 +5,10 @@ import { useState } from "react";
 import { Bill, BillDetail, billState, day, money, payable, STATUS } from "@/lib/desk";
 import { useDesk } from "../desk";
 import { Icon } from "../icons";
-import { Avatar, Fail, Pill, Sheet, useApi, useGlide, usePager } from "../ui";
+import { Avatar, Fail, Pill, Sheet, StatusIcon, useApi, useGlide, usePager } from "../ui";
 
 const GROUPS = [["todo", "To pay"], ["waiting", "Needs approval"], ["stopped", "Stopped"], ["paid", "Paid"], ["all", "All"]];
-const COLS = "36px minmax(0, 2fr) minmax(0, 1.1fr) 90px 124px 104px 84px";
+const COLS = "36px minmax(0, 2fr) minmax(0, 1.1fr) 90px 44px 104px 40px";
 
 function group(b: Bill) {
   const s = billState(b);
@@ -51,11 +51,11 @@ export default function Bills() {
             </button>
             <span className="c mono">{b.invoice_no}</span>
             <span className="c">{day(b.due_date)}</span>
-            <span className="d-only"><Pill status={billState(b)} /></span>
+            <span className="d-only"><StatusIcon status={billState(b)} /></span>
             <span className="amt">{money(b.amount_pence, b.currency)}</span>
             <span className="d-only" style={{ textAlign: "right" }} onClick={(e) => e.stopPropagation()}>
-              {payable(b) && <button className="btn white small" onClick={() => ask(`Pay ${b.id}`)}>Pay</button>}
-              {group(b) === "waiting" && <Link className="btn glassy small" href="/approvals">Review</Link>}
+              {payable(b) && <button className="round small go tip-l" aria-label={`Ask the agent to pay ${b.id}`} data-tip="Ask the agent to pay" onClick={() => ask(`Pay ${b.id}`)}><Icon name="pay" /></button>}
+              {group(b) === "waiting" && <Link className="round small tip-l" aria-label={`Review ${b.id}`} data-tip="Review it" href="/approvals"><Icon name="chevron" /></Link>}
             </span>
             <Icon name="chevron" className="chev m-only" />
           </div>
