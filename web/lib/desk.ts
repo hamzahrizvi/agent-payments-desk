@@ -38,6 +38,9 @@ export type Payee = {
   id: string; name: string; sort_code: string; account_number: string; active: number;
   paid_count: number; paid_pence: number; last_paid: string | null; open_bills: number; name_check: NameCheck;
 };
+type Brief = { id: number; bill_id: string; payee_name: string | null; amount_pence: number };
+/** What a different approval limit would have done to the requests already made. */
+export type WhatIf = { limit_pence: number; now_pence: number; requests: number; alone_now: number; alone_then: number; would_wait: Brief[]; would_go: Brief[] };
 export type Monitor = {
   requests: number; alone: number; held: number; stopped: number; handed_over: number;
   people: { approved: number; rejected: number; median_seconds: number | null; flagged: number; flagged_then_approved: number };

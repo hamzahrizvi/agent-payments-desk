@@ -2,10 +2,10 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { API, api, Bank, EvalRun, latestRuns, Metrics, money, Policy, RULES } from "@/lib/desk";
+import { API, api, Bank, EvalRun, latestRuns, Metrics, money, Policy, RULES, WhatIf } from "@/lib/desk";
 import { useDesk } from "../desk";
 import { Icon } from "../icons";
-import { Fail, useApi } from "../ui";
+import { Fail, Sheet, useApi } from "../ui";
 
 export default function Advanced() {
   const { tick, bump, me, bank: openBank } = useDesk();
@@ -17,6 +17,8 @@ export default function Advanced() {
   const [armed, setArmed] = useState(false);
   const [reset, setReset] = useState<"" | "busy" | "done">("");
   const [failed, setFailed] = useState<string | null>(null);
+  const [trying, setTrying] = useState<number | null>(null);          // pence, while the "try a limit" sheet is open
+  const tried = useApi<WhatIf>(trying === null ? null : `/policy/what-if?auto_limit_pence=${trying}`, tick);
   const audit = metrics.data?.audit;
   const model = policy.data?.model ?? "";
   const offline = model.startsWith("offline");
@@ -88,13 +90,34 @@ export default function Advanced() {
                 <Icon name={paused ? "play" : "pause"} />{paused ? "Resume" : "Pause"}
               </button>
             </h2>
-            <div className="kv"><span>Approval limit</span><b>{limit("auto_limit_pence")}</b></div>
+            <div className="kv" style={{ alignItems: "center", padding: "7px 0" }}>
+              <span>Approval limit</span>
+              <button className="chip small tip-l" data-tour="try" onClick={() => setTrying(Number(policy.data?.limits.auto_limit_pence ?? 50000))}
+                data-tip="Try a different limit against the requests already made. Nothing changes."><Icon name="tune" />{limit("auto_limit_pence")}</button>
+            </div>
             <div className="kv"><span>Two people above</span><b>{limit("two_person_pence")}</b></div>
             <div className="kv"><span>Hard ceiling</span><b>{limit("hard_ceiling_pence")}</b></div>
             <div className="kv"><span>Daily cap, no person</span><b>{limit("daily_auto_cap_pence")}</b></div>
           </section>
         </div>
       </div>
+
+      {trying !== null && (
+        <Sheet title="Try a limit" onClose={() => setTrying(null)}>
+          <p className="big" style={{ fontSize: 34, letterSpacing: "-.03em", margin: 0 }}>{money(trying)}</p>
+          <label className="sr" htmlFor="try-limit">Approval limit to try</label>
+          <input id="try-limit" type="range" min={0} max={200000} step={5000} value={trying} onChange={(e) => setTrying(Number(e.target.value))} style={{ width: "100%", margin: "10px 0 4px" }} />
+          {tried.data && (
+            <>
+              <div className="kv"><span>Paid with no person</span><b>{tried.data.alone_then} of {tried.data.requests}{tried.data.alone_then !== tried.data.alone_now && ` · now ${tried.data.alone_now}`}</b></div>
+              {tried.data.would_wait.length > 0 && <div className="note wait"><b>Would have waited for a person</b><ul>{tried.data.would_wait.map((p) => <li key={p.id}>{p.bill_id} · {p.payee_name} · {money(p.amount_pence)}</li>)}</ul></div>}
+              {tried.data.would_go.length > 0 && <div className="note ok"><b>Would have gone straight through</b><ul>{tried.data.would_go.map((p) => <li key={p.id}>{p.bill_id} · {p.payee_name} · {money(p.amount_pence)}</li>)}</ul></div>}
+              {tried.data.would_wait.length + tried.data.would_go.length === 0 && <div className="note"><b>No change</b>{trying === tried.data.now_pence ? "This is the limit in use." : "Anything still held is held by another rule as well."}</div>}
+            </>
+          )}
+          <p style={{ fontSize: 13, opacity: .7, margin: "12px 0 0" }}>Replays the requests already made. Other rules keep the answer they gave at the time. The limit itself lives in code and does not change here.</p>
+        </Sheet>
+      )}
 
       <div className="grid4 stack">
         <section className="glass" data-tour="monitor">

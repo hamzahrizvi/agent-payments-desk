@@ -34,6 +34,7 @@ const TOURS: Tour[] = [
     { href: "/approvals", at: "approval", title: "Read the reasons", text: "Each line is a rule that wants a person to look. Below it: the usual amount, the account that will be paid and whose name it is in." },
     { href: "/approvals", at: "decide", title: "Decide", text: "Add a note, then approve or reject. New bank details always need one. The stop rules run again before anything is paid." },
     { href: "/approvals", at: "me", title: "Your name goes on it", text: "Every decision is recorded with who made it. Above £2,000 a second, different person has to approve too. Click to change the name." },
+    { href: "/advanced", at: "try", title: "Try a limit first", text: "Click the limit to see what a different one would have done to the requests already made. Nothing changes." },
     { href: "/advanced", at: "pause", title: "Stop everything", text: "Pause automatic payments and every request waits for a person, however small." },
   ] },
   { name: "The paper trail", icon: "shield", about: "Proof of what happened", stops: [

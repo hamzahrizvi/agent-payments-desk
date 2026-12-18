@@ -18,7 +18,7 @@ from pathlib import Path
 from typing import Annotated, Literal
 
 import httpx
-from fastapi import FastAPI, HTTPException, Request, Response
+from fastapi import FastAPI, HTTPException, Query, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.responses import JSONResponse
@@ -135,6 +135,23 @@ def health():
 @locked
 def get_policy():
     return {**policy.describe(tb.limits), "model": model.name}
+
+
+@app.get("/policy/what-if")
+@locked
+def what_if(auto_limit_pence: int = Query(ge=0, le=1_000_000)):
+    """What a different approval limit would have done to the requests already made. Nothing is changed.
+
+    Only the limit moves. What every other rule said at the time is kept, so a payment the reviewer flagged stays held."""
+    # ponytail: the daily cap is not replayed, so a much higher limit can look freer than it would be. Replay the day in order if this matters.
+    rows = [tb.payment(r["id"]) for r in con.execute("SELECT id FROM payments WHERE source != 'seed' AND decision IN ('auto_approve', 'needs_approval') ORDER BY id")]
+    brief = lambda p: {k: p[k] for k in ("id", "bill_id", "payee_name", "amount_pence")}
+    would_wait = [brief(p) for p in rows if p["decision"] == "auto_approve" and p["amount_pence"] > auto_limit_pence]
+    would_go = [brief(p) for p in rows if p["decision"] == "needs_approval" and p["amount_pence"] <= auto_limit_pence
+                and all(r["rule"] == "auto_limit" for r in p["reasons"])]
+    alone = sum(p["decision"] == "auto_approve" for p in rows)
+    return {"limit_pence": auto_limit_pence, "now_pence": tb.limits.auto_limit_pence, "requests": len(rows), "alone_now": alone,
+            "alone_then": alone - len(would_wait) + len(would_go), "would_wait": would_wait, "would_go": would_go}
 
 
 # ---------- the bank, connected by a person with Plaid Link. None of this runs under the desk lock while Plaid answers. ----------

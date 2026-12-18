@@ -217,3 +217,18 @@ def test_monitoring_is_worked_out_from_the_log_and_an_agent_can_be_switched_off(
     client.post("/reset", json={"by": "Sam Okafor"})                   # a reset does not switch it back on
     assert client.get("/monitor").json()["agents"][0]["off_by"] == "Sam Okafor"
     client.post("/agents/requester", json={"on": True, "by": "Sam Okafor"})
+
+
+def test_trying_a_limit_replays_past_requests_and_changes_nothing(client):
+    client.post("/reset", json={"by": "Sam Okafor"})
+    client.post("/runs", json={"instruction": "Pay BILL-0001"})                                # £184.20, paid with no person
+    before = client.get("/audit/verify").json()["events"]
+    same = client.get("/policy/what-if", params={"auto_limit_pence": 50000}).json()
+    assert (same["requests"], same["alone_now"], same["alone_then"], same["would_wait"], same["would_go"]) == (4, 1, 1, [], [])
+    lower = client.get("/policy/what-if", params={"auto_limit_pence": 10000}).json()
+    assert [p["bill_id"] for p in lower["would_wait"]] == ["BILL-0001"] and lower["alone_then"] == 0
+    higher = client.get("/policy/what-if", params={"auto_limit_pence": 60000}).json()
+    assert [p["bill_id"] for p in higher["would_go"]] == ["BILL-0017"]                         # £505, held by the limit alone
+    assert client.get("/policy/what-if", params={"auto_limit_pence": 300000}).json()["alone_then"] == 2     # £2,400 still takes two people
+    assert client.get("/policy/what-if", params={"auto_limit_pence": -1}).status_code == 422
+    assert client.get("/audit/verify").json()["events"] == before and client.get("/policy").json()["limits"]["auto_limit_pence"] == 50000
