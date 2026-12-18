@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { api, ASKER, day, Monitor, RULES } from "@/lib/desk";
+import { api, day, Monitor, RULES } from "@/lib/desk";
 import { useDesk } from "../desk";
 import { Icon } from "../icons";
 import { Fail, useApi } from "../ui";
@@ -56,7 +56,7 @@ export default function Monitoring() {
                   {a.prompt && <span className="c mono tip-l" tabIndex={0} data-tip={`${a.model}. The prompt version is logged with every run.`}>{a.prompt}</span>}
                   {a.id !== "reviewer" && (
                     <button className="chip small tip-l" onClick={() => api(`/agents/${a.id}`, { on: !!a.off_by, by: me.name }).then(bump)}
-                      data-tip={a.off_by ? "Let it ask for payments again." : `Everything ${ASKER[a.id].toLowerCase()} asks for is stopped and logged. The other agent carries on.`}>
+                      data-tip={a.off_by ? "Let it ask for payments again." : `Everything it asks for is stopped and logged, and what it already has waiting cannot be approved. The other agent carries on.`}>
                       <Icon name={a.off_by ? "play" : "block"} />{a.off_by ? "Switch on" : "Switch off"}
                     </button>
                   )}

@@ -285,7 +285,11 @@ def test_duplicates_are_caught_when_the_invoice_number_is_typed_differently(tb):
 
 
 def test_a_switched_off_agent_gets_nothing_paid_and_the_other_carries_on(tb):
+    waiting = tb.decide(tb.dispatch("propose_payment", {"bill_id": "BILL-0017", "payee_id": "P-002", "amount_pence": 50500, "currency": "GBP",
+                                                         "reason": "Outside request."}, "w", actor="external_agent")["payment_id"], LOW)
+    assert waiting["status"] == "pending_approval"
     assert tb.set_agent("external_agent", False, "Sam Okafor") == {"external_agent": "Sam Okafor"}
+    assert tb.approve(waiting["id"], "Sam Okafor")["status"] == "blocked"                  # what it already had waiting cannot be approved
     args = {"bill_id": "BILL-0001", "payee_id": "P-001", "amount_pence": 18420, "currency": "GBP", "reason": "Outside request."}
     out = tb.dispatch("propose_payment", args, "x", actor="external_agent")
     stopped = tb.decide(out["payment_id"], LOW)
