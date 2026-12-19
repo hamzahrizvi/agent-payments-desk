@@ -38,10 +38,12 @@ export default function Home() {
   return (
     <>
       <div className="head">
-        <h1>{m && payments.data ? <span className="reveal">{state}</span> : <span className="skel">Payments are waiting</span>}</h1>
-        {n > 0 && <Link className="btn white" href="/approvals"><Icon name="check" /><span className="swap"><span>{review}</span><span>{release}</span></span></Link>}
+        <div className="title">
+          <h1>{m && payments.data ? <span className="reveal">{state}</span> : <span className="skel">Payments are waiting</span>}</h1>
+          <p className="sub">{date}{m && ` · ${m.account_name}`}</p>
+        </div>
+        {n > 0 && <Link className="btn small glassy fold tip-l tip-b tip-narrow" href="/approvals" aria-label={review} data-tip={review}><Icon name="check" /><span className="swap"><span>{review}</span><span>{release}</span></span></Link>}
       </div>
-      <p className="sub">{date}{m && ` · ${m.account_name}`}</p>
       <Fail error={metrics.error} />
 
       <div className="dash">

@@ -46,6 +46,9 @@ export default function Approvals() {
   const waiting = pending.data ?? [], asks = handed.data ?? [];
   const p = waiting.find((x) => `p${x.id}` === chosen) ?? (asks.some((e) => `e${e.id}` === chosen) ? undefined : waiting[0]);
   const ask = p ? undefined : asks.find((e) => `e${e.id}` === chosen) ?? asks[0];
+  const gbp = waiting.every((x) => x.currency === "GBP") ? ` · ${money(waiting.reduce((s, x) => s + x.amount_pence, 0))} to release` : "";
+  const summary = !waiting.length && !asks.length ? "Nothing waiting"
+    : [waiting.length ? `${waiting.length} waiting${gbp}` : "", asks.length ? `${asks.length} to look at` : ""].filter(Boolean).join(" · ");
   const asked = (e: DeskEvent) => (e.payload.args ?? {}) as { reason?: string; summary?: string; bill_id?: string };
   function pick(key: string) {
     setChosen(key);
@@ -56,8 +59,11 @@ export default function Approvals() {
   return (
     <>
       <div className="head">
-        <h1>Approvals</h1>
-        <button className="chip tip-l tip-b" data-tour="me" onClick={editMe} data-tip="Your name goes on every decision"><Icon name="person" />{me.name}</button>
+        <div className="title">
+          <h1>Approvals</h1>
+          {pending.data && <p className="sub">{summary}</p>}
+        </div>
+        <button className="btn small glassy fold tip-l tip-b" data-tour="me" onClick={editMe} aria-label={`Deciding as ${me.name}`} data-tip="Your name goes on every decision"><Icon name="person" /><span>{me.name}</span></button>
       </div>
       <Fail error={pending.error ?? error} />
 

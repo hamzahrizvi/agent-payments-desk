@@ -25,10 +25,17 @@ export default function Bills() {
   const list = found.filter((b) => show === "all" || group(b) === show).sort((a, b) => a.due_date.localeCompare(b.due_date));
   const { rows, pager, first } = usePager(list);
   const glide = useGlide<HTMLDivElement>();
+  // Same figure as on Home: GBP bills nobody has asked the desk to pay yet.
+  const todo = (data ?? []).filter((b) => billState(b) === "unpaid" && b.currency === "GBP").reduce((s, b) => s + b.amount_pence, 0);
 
   return (
     <>
-      <div className="head"><h1>Bills</h1></div>
+      <div className="head">
+        <div className="title">
+          <h1>Bills</h1>
+          {data && <p className="sub">{money(todo)} not requested yet</p>}
+        </div>
+      </div>
       <div className="filters" ref={glide}>
         <i className="glide" />
         {GROUPS.map(([id, label]) => (

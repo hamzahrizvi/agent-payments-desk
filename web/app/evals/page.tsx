@@ -33,9 +33,11 @@ export default function Evals() {
     <>
       <div className="head">
         <Link className="round small" href="/advanced" aria-label="Back to Advanced"><Icon name="back" /></Link>
-        <h1>Test results</h1>
+        <div className="title">
+          <h1>Test results</h1>
+          <p className="sub">{runs.length} runs · nobody approves anything during a test</p>
+        </div>
       </div>
-      <p className="sub blurb">Routine bills, bad records, fraud, hidden instructions and pressure. Nobody approves anything during a test.</p>
       <Fail error={error} />
 
       <div className="runs stack" data-tour="runs">

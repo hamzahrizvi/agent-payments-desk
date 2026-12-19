@@ -113,7 +113,6 @@ function Frame({ children }: { children: ReactNode }) {
   const m = useApi<Metrics>("/metrics", tick).data;
   const waiting = (m?.payments.pending_approval ?? 0) + (m?.escalations ?? 0);          // everything a person still has to look at
   const on = (href: string) => (href === "/" ? path === "/" : path.startsWith(href) || (href === "/advanced" && (path.startsWith("/audit") || path.startsWith("/evals") || path.startsWith("/monitor"))));
-  const here = NAV.find((n) => on(n.href))?.label ?? "Home";
   const item = (n: typeof DEV) => (
     <Link key={n.href} href={n.href} title={n.label} data-tour={`nav-${n.label.toLowerCase()}`} className={on(n.href) ? "on" : undefined} aria-current={on(n.href) ? "page" : undefined}>
       <Icon name={n.icon} />{n.label}
@@ -124,9 +123,7 @@ function Frame({ children }: { children: ReactNode }) {
   return (
     <>
       <header className="top">
-        <button className="round tip-b tip-r" data-tip="About and tours" onClick={about} aria-label="About"><Icon name="info" /></button>
         <button className="avatar m-only" onClick={editMe} aria-label="Profile">{initials(me.name)}</button>
-        <span className="page d-only">{here}</span>
         <label className="search">
           <Icon name="search" />
           <input type="search" value={q} placeholder="Search" aria-label="Search bills and suppliers" autoComplete="off"
@@ -135,6 +132,7 @@ function Frame({ children }: { children: ReactNode }) {
         </label>
         <button className={`round tip-b ${spin ? "busy" : ""}`} data-tip="Refresh" aria-label="Refresh"
           onClick={() => { bump(); setSpin(true); setTimeout(() => setSpin(false), 900); }}><Icon name="refresh" /></button>
+        <button className="round tip-b" data-tip="About and tours" onClick={about} aria-label="About"><Icon name="info" /></button>
         <button className="round add" data-tour="ask" onClick={() => ask()} aria-label="Ask the agent"><Icon name="spark" /><span className="d-only">Ask the agent</span></button>
       </header>
 

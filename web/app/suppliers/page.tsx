@@ -2,6 +2,7 @@
 
 import { day, money, NAME_CHECK, nameSays, Payee } from "@/lib/desk";
 import { useDesk } from "../desk";
+import { Icon } from "../icons";
 import { Avatar, Fail, State, useApi, usePager } from "../ui";
 
 const COLS = "36px minmax(0, 1.5fr) 176px 92px 56px 76px 56px 104px 84px";
@@ -15,8 +16,11 @@ export default function Suppliers() {
   return (
     <>
       <div className="head">
-        <h1>Suppliers</h1>
-        <span className="chip tip-l tip-b" data-tip="Only people can add or change a supplier. The agent has no tool for it." tabIndex={0}>Agent: read only</span>
+        <div className="title">
+          <h1>Suppliers</h1>
+          {data && <p className="sub">{data.length} on record · {money(data.reduce((s, x) => s + x.paid_pence, 0))} paid</p>}
+        </div>
+        <span className="btn small glassy fold tip-l tip-b" data-tip="Only people can add or change a supplier. The agent has no tool for it." tabIndex={0}><Icon name="shield" /><span>Agent: read only</span></span>
       </div>
       <Fail error={error} />
       <section className="glass" data-tour="list">

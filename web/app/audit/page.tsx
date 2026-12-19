@@ -20,14 +20,12 @@ export default function Audit() {
     <>
       <div className="head">
         <Link className="round small" href="/advanced" aria-label="Back to Advanced"><Icon name="back" /></Link>
-        <h1>Audit log</h1>
-        {v && (
-          <span className={`pill tip-l tip-b ${v.ok ? "ok" : "stop"}`} tabIndex={0} data-tour="chain"
-            data-tip="Each entry stores a hash of the one before it, so a changed or removed entry shows. The payments are checked against the log too.">
-            {v.ok ? `Chain intact · ${v.events} entries` : v.problem}
-          </span>
-        )}
-        <button className="chip" onClick={bump}>Check again</button>
+        <div className="title">
+          <h1>Audit log</h1>
+          {v && <p className="sub" data-tour="chain" style={v.ok ? undefined : { color: "var(--bad)" }}>{v.ok ? `Chain intact · ${v.events} entries` : v.problem}</p>}
+        </div>
+        <button className="btn small glassy fold tip-l tip-b" onClick={bump} aria-label="Check again"
+          data-tip="Each entry stores a hash of the one before it, so a changed or removed entry shows. The payments are checked against the log too."><Icon name="refresh" /><span>Check again</span></button>
       </div>
       <Fail error={error} />
 

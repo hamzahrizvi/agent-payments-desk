@@ -27,9 +27,11 @@ export default function Monitoring() {
     <>
       <div className="head">
         <Link className="round small" href="/advanced" aria-label="Back to Advanced"><Icon name="back" /></Link>
-        <h1>Monitoring</h1>
+        <div className="title">
+          <h1>Monitoring</h1>
+          <p className="sub">{m ? `${m.requests} requests · ` : ""}worked out from the audit log</p>
+        </div>
       </div>
-      <p className="sub blurb">Worked out from the audit log each time this page opens.</p>
       <Fail error={error} />
 
       {m && (

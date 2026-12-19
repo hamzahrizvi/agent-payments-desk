@@ -20,10 +20,16 @@ export default function Payments() {
   const inGroup = (p: Payment, id: string) => id === "all" || GROUPS.find((g) => g[0] === id)![2].includes(p.status);
   const { rows, pager, first } = usePager(found.filter((p) => inGroup(p, show)));
   const glide = useGlide<HTMLDivElement>();
+  const paid = (data ?? []).filter((p) => p.status === "executed" && p.currency === "GBP").reduce((s, p) => s + p.amount_pence, 0);
 
   return (
     <>
-      <div className="head"><h1>Payments</h1></div>
+      <div className="head">
+        <div className="title">
+          <h1>Payments</h1>
+          {data && <p className="sub">{money(paid)} paid · {data.filter((p) => inGroup(p, "stopped")).length} stopped</p>}
+        </div>
+      </div>
       <div className="filters" ref={glide}>
         <i className="glide" />
         {GROUPS.map(([id, label]) => (

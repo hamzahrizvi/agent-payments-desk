@@ -82,10 +82,20 @@ main { position:relative; z-index:1; padding:92px 14px 116px; }
 .head { display:flex; align-items:center; gap:12px; padding:8px 6px 0; flex-wrap:wrap; }
 .head h1 { flex:1; margin:0; font-size:32px; font-weight:600; letter-spacing:-.03em; line-height:1.15; }
 .sub { color:var(--dim); font-size:14px; padding:2px 6px 0; margin:0; }
+.head .title { flex:1; min-width:0; }
+.head .title .sub { padding:2px 0 0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+/* A .fold button shows its words when there is room; on a narrow window it is just the icon, with the tip on hover.
+   .tip-narrow is for a tip that only repeats the words, so it only shows once they are gone. */
+.tip-narrow::after { display:none; }
+@media (max-width:759px) {
+  .head > .fold { aspect-ratio:1; padding:0; }
+  .head > .fold > span { display:none; }
+  .tip-narrow::after { display:block; }
+}
 .dim { color:var(--dim); }
 .chip { display:inline-flex; align-items:center; justify-content:center; gap:6px; padding:7px 14px; border-radius:99px; background:var(--soft); color:#fff; font-size:14px; font-weight:500; white-space:nowrap; transition:background .2s; }
 button.chip:hover, a.chip:hover { background:rgba(255,255,255,.26); }
-.chip .ic { width:18px; height:18px; }
+.chip .ic { width:16px; height:16px; }
 .chip.small { padding:4px 11px; font-size:13px; }
 .chip.on { background:#fff; color:var(--navy); }
 .chip b { font-weight:600; opacity:.7; }
@@ -110,7 +120,8 @@ button.chip:hover, a.chip:hover { background:rgba(255,255,255,.26); }
 .btn:disabled { opacity:.5; cursor:not-allowed; }
 .btn.full { width:100%; }
 .btn.small { height:36px; padding:0 16px; font-size:14px; }
-.btn .ic { width:20px; height:20px; }
+.btn .ic { width:18px; height:18px; }
+.btn.small .ic { width:16px; height:16px; }
 .empty { color:var(--dim); font-size:14px; padding:14px 4px; }
 .err { margin-top:14px; padding:12px 16px; border-radius:16px; background:rgba(122,15,42,.32); border:1px solid rgba(255,154,168,.4); }
 
@@ -285,15 +296,19 @@ dialog.tour::backdrop { background:none; }
   .me .avatar { width:40px; height:40px; font-size:14px; }
 
   .top { left:var(--side); padding:18px 32px 30px; }
-  .top .page { margin-right:auto; font-size:15px; color:var(--dim); }
-  .top .search { flex:none; width:48px; padding:0 12px; gap:0; cursor:pointer; transition:width .45s var(--ease), padding .45s var(--ease), background .2s; }
+  .top .search { margin-left:auto; flex:none; width:40px; height:40px; padding:0 10px; gap:0; cursor:pointer; transition:width .45s var(--ease), padding .45s var(--ease), background .2s; }
   .top .search:hover { background:rgba(255,255,255,.26); }
   .top .search input { flex:1 1 0; width:0; padding:0; }
   .top .search:is(:focus-within, :has(input:not(:placeholder-shown))) { width:min(420px, 38vw); padding:0 16px; gap:8px; cursor:text; background:var(--soft); }
   .top .add { width:auto; padding:0 20px 0 14px; border-radius:99px; gap:8px; display:flex; background:#fff; color:var(--navy); font-weight:600; }
   .top .add:hover { background:var(--cyan); }
+  /* Top bar at 40px with 20px icons, so it sits with the 15px page name instead of towering over it. */
+  .top .round { height:40px; } .top .round:not(.add) { width:40px; }
+  .top :is(.round, .search) .ic { width:20px; height:20px; }
+  .top .add { padding:0 16px 0 12px; font-size:14px; }
+  .top .add .ic { width:17px; height:17px; }
 
-  main { --pt:96px; --pb:40px; --px:36px; padding:var(--pt) var(--px) var(--pb) calc(var(--side) + var(--px)); }
+  main { --pt:74px; --pb:40px; --px:36px; padding:var(--pt) var(--px) var(--pb) calc(var(--side) + var(--px)); }
   .pane { max-width:1240px; }
   .head h1 { font-size:30px; }
 
@@ -453,7 +468,7 @@ dialog.cmd::backdrop { background:rgba(0,10,30,.4); backdrop-filter:blur(5px); }
 /* ---------- a short or narrow desktop window, such as a 1024 x 768 pane: tighter, so each screen still fits without scrolling ---------- */
 @media (min-width:600px) and (max-height:860px), (min-width:600px) and (max-width:1240px) {
   .top { padding:14px 24px 24px; }
-  main { --pt:80px; --pb:20px; --px:24px; }
+  main { --pt:66px; --pb:20px; --px:24px; }
   .head { padding-top:2px; }
   .head h1 { font-size:26px; }
   .blurb { display:none !important; }
@@ -499,7 +514,9 @@ dialog.cmd::backdrop { background:rgba(0,10,30,.4); backdrop-filter:blur(5px); }
 
 /* shorter still, such as 1280 x 720 */
 @media (min-width:600px) and (max-height:760px) {
-  main { --pt:72px; --pb:12px; }
+  main { --pt:62px; --pb:12px; }
+  .head h1 { font-size:22px; line-height:1.1; }
+  .head .title .sub { font-size:13px; padding:0; }
   .tr.cols { padding:3px 4px; }
 }
 

@@ -3,10 +3,10 @@
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useState } from "react";
-import { ACTOR_ICON, actorName, ASKER, clock, day, describeEvent, DeskEvent, exact, money, Payment } from "@/lib/desk";
+import { ACTOR_ICON, actorName, ASKER, clock, day, describeEvent, DeskEvent, exact, money, Payment, STATUS } from "@/lib/desk";
 import { useDesk } from "../../desk";
 import { Icon } from "../../icons";
-import { Fail, Pill, RecordSheet, useApi, Why } from "../../ui";
+import { Fail, RecordSheet, useApi, Why } from "../../ui";
 
 export default function Trail() {
   const { id } = useParams<{ id: string }>();
@@ -18,8 +18,10 @@ export default function Trail() {
     <>
       <div className="head">
         <Link className="round small" href="/payments" aria-label="Back to payments"><Icon name="back" /></Link>
-        <h1>Payment {id}</h1>
-        {p && <Pill status={p.status} />}
+        <div className="title">
+          <h1>Payment {id}</h1>
+          {p && <p className="sub">{STATUS[p.status]?.label ?? p.status} · {p.bill_id}</p>}
+        </div>
       </div>
       <Fail error={error} />
       {p && (

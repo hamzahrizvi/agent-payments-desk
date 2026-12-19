@@ -43,7 +43,12 @@ export default function Advanced() {
 
   return (
     <>
-      <div className="head"><h1>Advanced</h1></div>
+      <div className="head">
+        <div className="title">
+          <h1>Advanced</h1>
+          {policy.data && <p className="sub">{policy.data.rules.length} rules · {offline ? "built-in test agent" : model}{paused ? " · paused" : ""}</p>}
+        </div>
+      </div>
       <Fail error={policy.error} />
 
       <div className="grid2 stack">
